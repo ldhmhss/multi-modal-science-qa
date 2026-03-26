@@ -1,0 +1,4 @@
+{"case_id":"route-need4-1","user_question":"请按二年级地理主题出3道练习题","expected_need_type":"need4","expected_question_type":"generation"}
+{"case_id":"route-need2-1","user_question":"为什么这个答案是A，我不理解","expected_need_type":"need2","expected_question_type":"reasoning"}
+{"case_id":"route-need3-1","user_question":"上一道题的解析为什么和这道题不一样？","expected_need_type":"need3","expected_question_type":"reasoning"}
+{"case_id":"retrieval-kw-1","user_question":"social media election campaigns","expected_need_type":"need1","expected_question_type":"reasoning","expected_keywords":["election","campaign"]}

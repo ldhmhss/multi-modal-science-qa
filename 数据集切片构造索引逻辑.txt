@@ -1,0 +1,219 @@
+﻿数据集切片构造索引逻辑（当前实现）
+
+文档目标：
+- 说明本项目在 `Chroma` 中如何建索引。
+- 说明切片规则、集合结构、版本一致性策略。
+- 给出可直接执行的建库与校验命令。
+
+==================================================
+一、当前支持的两套索引构建器
+==================================================
+
+A. 分层索引（推荐，主流程默认）
+- 入口：`src/ingest/hierarchical_index_builder.py`
+- 脚本：`scripts/build_hierarchical_index.ps1`
+- 特点：
+  - Parent-Child 结构
+  - 按 `parent_id + active_version` 做一致性管理
+  - 检索时先子块召回，再合并父块
+
+B. 旧版单集合索引（兼容）
+- 入口：`src/ingest/index_builder.py`
+- 脚本：`scripts/build_index.ps1`
+- 特点：
+  - 统一集合写入
+  - 适合快速验证，但不如分层索引精细
+
+说明：`Retriever` 默认优先使用分层索引，只要分层集合中存在数据。
+
+==================================================
+二、数据来源
+==================================================
+
+通过 `.env` 配置：
+- `SCIENCEQA_PROBLEMS_PATH`
+- `SCIENCEQA_PID_SPLITS_PATH`
+- `RAGQA_DATA_DIR`
+
+默认路径：
+- `data/finetune_data/ScienceQA-main/data/scienceqa/problems.json`
+- `data/finetune_data/ScienceQA-main/data/scienceqa/pid_splits.json`
+- `data/rag_data/RAG-Scientific-Question-Answering-main/Data`
+
+==================================================
+三、分层索引的集合设计
+==================================================
+
+固定集合名（定义在 builder 常量）：
+- 父块：`qa_parent_blocks`
+- 子块（RAG）：`rag_reasoning_children`
+- 子块（finetune 题干）：`finetune_question_children`
+- 子块（finetune 解析）：`finetune_explanation_children`
+
+索引名（index_name）：
+- `rag_reasoning`
+- `finetune_question`
+- `finetune_explanation`
+
+主键规则：
+- parent_id
+  - rag: `rag:{record_id}`
+  - finetune: `finetune:{record_id}`
+- child_id
+  - `{parent_id}:{index_name}:v{version}:{chunk_index}`
+
+==================================================
+四、切片策略（分层索引）
+==================================================
+
+预处理流程：
+1. 统一换行符
+2. 按空行切行
+3. 按句边界切分（中英文句号/问号/感叹号）
+4. 再按 token 窗口切片（`chunk_tokens`）
+
+token 规则：
+- 来自 `src/ingest/chunker.py`
+- 正则：`\w+|[^\w\s]`
+
+4.1 rag_data（Context 主导）
+- 常量：
+  - `RAG_CONTEXT_CHUNK_SIZE = 220`
+  - `RAG_CONTEXT_OVERLAP = 40`
+- 子块文本：
+  - `Question: ...`
+  - `Context: <chunk>`
+- 父块文本：
+  - `Question + Context + Answer`
+
+4.2 finetune_data 题干索引
+- 常量：
+  - `FINETUNE_STEM_CHUNK_SIZE = 96`
+  - `FINETUNE_STEM_OVERLAP = 8`
+- 子块文本：`Question + Choices`
+
+4.3 finetune_data 解析索引
+- 默认：
+  - `FINETUNE_EXPLAIN_DEFAULT_CHUNK_SIZE = 256`
+  - `FINETUNE_EXPLAIN_DEFAULT_OVERLAP = 40`
+- 按 task 微调（`TASK_CHUNK_POLICY`）：
+  - `closed choice -> (240, 40)`
+  - `true-or false -> (220, 32)`
+  - `yes or no -> (220, 32)`
+- 子块文本：`Lecture + Solution`
+
+==================================================
+五、元数据策略
+==================================================
+
+父块（parent）保存完整业务元数据：
+- `task/answer/grade/subject/topic/category/skill/source_split/...`
+- `active_version`
+
+子块（child）仅保存关联字段：
+- `parent_id`
+- `version`
+- `index_name`
+- `chunk_index`
+- `source_dataset`
+- `source_split`
+
+这样可以减少子块冗余，筛选逻辑统一在父块层面处理。
+
+==================================================
+六、一致性与原子更新
+==================================================
+
+单条 upsert 流程（`upsert_parent_with_children`）：
+1. 读取父块旧版本 `previous_version`
+2. 计算 `new_version = previous_version + 1`
+3. 先写入新版本子块（全部成功后继续）
+4. 更新父块 `active_version = new_version`
+5. 删除旧版本子块
+
+失败回滚：
+- 子块写入异常时，已写入的新子块会删除。
+- 父块更新异常时，也会删除本次新子块。
+
+校验接口：
+- `verify_active_versions(limit_parent=...)`
+- 会检查每个父块 `active_version` 对应子索引是否齐全。
+
+==================================================
+七、检索如何使用这些索引
+==================================================
+
+`Retriever` 在分层模式下：
+1. 根据 `intent/question_type/task` 选择索引序列
+2. 在子块集合召回候选
+3. 按 `parent_id` 合并去重
+4. 用父块 metadata 进行过滤
+5. rerank 后输出 hits
+6. 根据得分生成 `policy.action`（answer/fallback/reject）
+
+关键点：
+- binary/reasoning/generate 有额外策略修正。
+- 检索缓存受 `.env` 中 `RETRIEVAL_CACHE_*` 控制。
+
+==================================================
+八、推荐执行命令
+==================================================
+
+1) 全量重建分层索引：
+```powershell
+cd C:\Users\mhss\Desktop\agent\agent_new
+.\scripts\build_hierarchical_index.ps1 --recreate --batch-size 1024 --verify-limit 2000
+```
+
+2) 仅校验一致性：
+```powershell
+.\scripts\build_hierarchical_index.ps1 --verify-only --verify-limit 2000
+```
+
+3) 全量校验（数据量大时耗时长）：
+```powershell
+.\scripts\build_hierarchical_index.ps1 --verify-only --verify-limit 0
+```
+
+4) 快速抽样构建（调试用）：
+```powershell
+python -m src.ingest.hierarchical_index_builder --batch-size 256 --max-finetune-records 200 --max-rag-records 200 --verify-limit 200
+```
+
+5) 旧版索引（兼容）：
+```powershell
+.\scripts\build_index.ps1 --recreate --batch-size 256
+```
+
+==================================================
+九、输出结果如何看
+==================================================
+
+`hierarchical_index_builder` 输出主要字段：
+- `records`：各数据源样本数
+- `children`：各子索引切片数
+- `collections`：四个集合的计数
+- `count_consistency`：expected vs actual
+- `consistency`：active_version 一致性校验结果
+- `config`：本次构建参数快照
+
+出现问题时优先看：
+- `count_consistency.*.match`
+- `consistency.issue_count`
+- `consistency.issues`
+
+==================================================
+十、常见问题
+==================================================
+
+1. 检索命中很少
+- 先确认分层索引已重建。
+- 再确认 `.env` 的数据路径和 `CHROMA_PERSIST_DIR` 是否一致。
+
+2. 命中但策略仍是 reject
+- 观察 `max_score/top_margin` 与策略阈值。
+- 看是否被 metadata filter 过滤掉了高分父块。
+
+3. 更新后出现父子不一致
+- 运行 `--verify-only` 检查 `active_version`。
+- 若异常较多，建议重新 `--recreate` 全量构建。

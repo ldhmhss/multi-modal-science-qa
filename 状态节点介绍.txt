@@ -1,0 +1,207 @@
+﻿状态节点介绍（当前实现）
+
+文档目的：
+- 解释 `src/graph` 中的真实执行链路。
+- 解释每个节点的触发条件、输入输出和常见分支。
+- 给排障和联调用一个统一对照表。
+
+==================================================
+一、全链路状态图
+==================================================
+
+固定入口：
+Start -> RouteJudgment
+
+RouteJudgment 后的分支（见 `src/graph/edges.py`）：
+- `error` 存在 -> Exception
+- `intent == other` -> Inference
+- `fallback_needed == true` -> AgentFallback
+- `needs_rewrite == true` -> Rewrite
+- 其他 -> Retrieval
+
+Rewrite 后的分支：
+- `error` 存在 -> Exception
+- `rewrite_result.success == false` -> AgentFallback
+- 其他 -> Retrieval
+
+Retrieval 后的分支：
+- `error` 存在 -> Exception
+- `policy.action == answer` -> Inference
+- `policy.action == fallback` -> AgentFallback
+- 其他（默认 reject）-> Reject
+
+Inference 后的分支：
+- `error` 存在 -> Exception
+- `inference.code != 200` -> Exception
+- 其他 -> End
+
+收敛：
+AgentFallback -> End
+Reject -> End
+Exception -> End
+End -> Graph END
+
+==================================================
+二、节点逐个说明
+==================================================
+
+1) Start
+- 位置：`GraphNodes.start`
+- 作用：
+  - 初始化 `session_id`、本轮 `next_round_num`
+  - 读取历史上下文（`ContextStore.get_session_turns`）
+  - 初始化 timing 与 trace
+- 关键输出：`history`、`next_round_num`、`trace=['Start']`
+
+2) RouteJudgment
+- 位置：`GraphNodes.route_judgment`
+- 核心依赖：`src/routing/decision.py`
+- 作用：
+  - 分类 `intent`（solve/follow_up/generate/other）
+  - 分类 `question_type`（multiple_choice/binary/reasoning_reading/other）
+  - 输出 `fallback_needed`、`needs_rewrite`、`metadata_hints`
+- 机制：
+  - 优先 LLM API 路由（`_route_by_llm`）
+  - 失败或 JSON 不可用时回退规则路由（`_route_by_rules`）
+- 兼容字段：同时输出 `need_type`（legacy 映射）
+  - solve_question_rag -> need1
+  - follow_up_with_coreference -> need3
+  - generate_question_rag -> need4
+
+3) Rewrite
+- 位置：`GraphNodes.rewrite`
+- 核心依赖：`src/rewrite/normalizer.py`
+- 作用：
+  - 对代指追问或不完整问题做重写
+  - 输出 `rewritten_question`、`referenced_rounds`
+- 机制：
+  - 先规则重写（`_rule_based_rewrite`）
+  - 规则失败时再调用 API（`_rewrite_by_api`）
+  - API 失败则返回规则兜底结果并附带失败原因
+
+4) Retrieval
+- 位置：`GraphNodes.retrieval`
+- 核心依赖：`src/retrieval/retriever.py`
+- 作用：
+  - 根据路由结果选择检索索引（分层索引优先）
+  - 计算策略动作：`answer / fallback / reject`
+  - 产出候选 hits、policy、cache 命中信息
+- 备注：
+  - 默认启用分层索引（`qa_parent_blocks + children`）
+  - 对 binary/reasoning/generate 有策略级别的动作修正
+
+5) Inference
+- 位置：`GraphNodes.inference`
+- 核心依赖：`src/inference/model_client.py`
+- 作用：
+  - 根据 intent 构造 prompt
+  - 调用 `ModelInferenceService.execute`
+- 当前实现：
+  - 走远程 API `/chat/completions`
+  - `mode=stub` 时返回模拟文本
+  - `mode=auto` 支持失败降级
+  - `mode=local_only` API 失败直接报错
+
+6) AgentFallback
+- 位置：`GraphNodes.agent_fallback`
+- 作用：
+  - 在路由模糊 / 重写失败 / 检索模糊时返回澄清性回复
+- 输入来源：`fallback_scene`、`fallback_context`
+
+7) Reject
+- 位置：`GraphNodes.reject`
+- 作用：
+  - 检索置信度低时返回标准拒答文案（题库外/信息不足）
+
+8) Exception
+- 位置：`GraphNodes.exception`
+- 作用：
+  - 任意节点出错时收敛为统一异常回复
+
+9) End
+- 位置：`GraphNodes.end`
+- 作用：
+  - 将本轮结果写入 `ContextStore`
+  - 关联 `related_round_nums / linked_context_ids / parent_ids / dataset_tags`
+  - 补全 timing 里程碑并标记 `status=completed`
+
+==================================================
+三、状态字段速查
+==================================================
+
+高频字段：
+- `intent`：主流程意图
+- `need_type`：legacy 需求类型（兼容字段）
+- `question_type`：题型
+- `route`：路由完整结果
+- `rewrite_result`：重写结果
+- `retrieval`：检索结果（含 `policy.action`）
+- `inference`：推理结果（含 `code`、`inference_result`）
+- `final_response`：对用户最终回复
+- `trace`：节点轨迹
+- `timing`：各节点耗时与里程碑
+
+`retrieval.policy.action` 含义：
+- `answer`：进入 Inference
+- `fallback`：进入 AgentFallback
+- `reject`：进入 Reject
+
+==================================================
+四、与 HTTP 接口映射
+==================================================
+
+主接口（`app/simple_server.py`）：
+- `POST /chat/turn`
+  - 输入：`session_id`（可选）、`user_question`（必填）
+  - 输出：`intent/question_type/route/rewrite/retrieval/inference/final_response/trace/timing`
+
+会话接口：
+- `POST /session/new`
+- `GET /session/{session_id}/history`
+- `POST /session/{session_id}/reset`
+
+评测接口：
+- `POST /evaluate/route`
+- `POST /evaluate/rag`
+- `POST /evaluate/route/start`
+- `POST /evaluate/rag/start`
+- `GET /evaluate/job/{job_id}`
+- `POST /evaluate/job/{job_id}/cancel`
+
+==================================================
+五、最常见链路
+==================================================
+
+1) 直接问答成功：
+Start -> RouteJudgment -> Retrieval -> Inference -> End
+
+2) 追问需重写后成功：
+Start -> RouteJudgment -> Rewrite -> Retrieval -> Inference -> End
+
+3) 检索不可靠：
+Start -> RouteJudgment -> Retrieval -> Reject -> End
+
+4) 需要澄清：
+Start -> RouteJudgment -> AgentFallback -> End
+或
+Start -> RouteJudgment -> Rewrite -> AgentFallback -> End
+
+==================================================
+六、排障建议
+==================================================
+
+1. 路由不对：
+- 看 `route.reason`、`route.score_breakdown`、`route.fallback_needed`。
+- 如果 API 异常，通常会在 reason 里看到 `llm_fallback_*`。
+
+2. 重写失败：
+- 看 `rewrite_result.reason`、`rewrite_result.referenced_rounds`。
+- 关注是否使用了正确 `session_id`（没有历史就无法代指消解）。
+
+3. 检索拒答：
+- 看 `retrieval.hits`、`retrieval.policy.action`。
+- 先确认分层索引已构建且非空。
+
+4. 推理报错：
+- 看 `inference.code` 和 `inference.error`。
+- `local_only` 下 API 不可用会直接异常，可先切 `auto` 定位问题。

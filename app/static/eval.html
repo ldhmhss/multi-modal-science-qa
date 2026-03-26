@@ -1,0 +1,794 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>评估中心</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg-a: #f2fff8;
+        --bg-b: #f2f8ff;
+        --card: #ffffff;
+        --line: #d4e1e7;
+        --ink: #1d2935;
+        --muted: #5d6f7c;
+        --btn-a: #0b6f89;
+        --btn-b: #00a2b0;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+      }
+
+      body {
+        font-family: "Outfit", "Segoe UI", sans-serif;
+        color: var(--ink);
+        background:
+          radial-gradient(circle at 10% 10%, rgba(0, 160, 156, 0.2), transparent 24%),
+          radial-gradient(circle at 92% 84%, rgba(95, 129, 255, 0.18), transparent 28%),
+          linear-gradient(160deg, var(--bg-a), var(--bg-b));
+      }
+
+      .wrap {
+        width: min(1240px, calc(100vw - 20px));
+        margin: 10px auto;
+      }
+
+      .topbar {
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        background: #fff;
+        padding: 12px 14px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .title {
+        margin: 0;
+        font-size: 1.06rem;
+      }
+
+      .sub {
+        margin: 3px 0 0;
+        color: var(--muted);
+        font-size: 0.84rem;
+      }
+
+      .nav {
+        display: flex;
+        gap: 8px;
+      }
+
+      .link {
+        text-decoration: none;
+        color: #105f7c;
+        border: 1px solid #bad5e3;
+        border-radius: 999px;
+        background: #eff9ff;
+        padding: 6px 12px;
+        font-size: 0.82rem;
+      }
+
+      .grid {
+        margin-top: 12px;
+        display: grid;
+        grid-template-columns: 320px 1fr;
+        gap: 12px;
+      }
+
+      .card {
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        background: color-mix(in oklab, var(--card) 96%, transparent);
+        box-shadow: 0 14px 30px rgba(20, 38, 53, 0.08);
+        padding: 12px;
+      }
+
+      .card-title {
+        margin: 0 0 8px;
+        font-size: 0.94rem;
+      }
+
+      .note {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.8rem;
+        line-height: 1.45;
+      }
+
+      .row {
+        margin-top: 8px;
+      }
+
+      label {
+        font-size: 0.78rem;
+        color: var(--muted);
+      }
+
+      input {
+        width: 100%;
+        margin-top: 4px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 8px 9px;
+        font: inherit;
+      }
+
+      .check {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-top: 6px;
+        font-size: 0.8rem;
+        color: var(--ink);
+      }
+
+      .check input {
+        width: auto;
+        margin: 0;
+      }
+
+      .qtype-options {
+        margin-top: 6px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding: 8px;
+        border: 1px dashed var(--line);
+        border-radius: 10px;
+        background: #fbfeff;
+      }
+
+      .btn {
+        width: 100%;
+        border: 0;
+        border-radius: 10px;
+        padding: 9px 10px;
+        color: #fff;
+        cursor: pointer;
+        font: inherit;
+        margin-top: 8px;
+        background: linear-gradient(130deg, var(--btn-a), var(--btn-b));
+      }
+
+      .btn:disabled {
+        cursor: not-allowed;
+        opacity: 0.6;
+      }
+
+      .btn-cancel {
+        background: linear-gradient(130deg, #8b2e2e, #be4545);
+      }
+
+      .progress-wrap {
+        margin-top: 8px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: #fff;
+        padding: 8px;
+      }
+
+      .progress-head {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 0.76rem;
+        color: var(--muted);
+      }
+
+      .progress-status {
+        margin-top: 4px;
+        font-size: 0.76rem;
+        color: var(--ink);
+      }
+
+      .progress-track {
+        margin-top: 6px;
+        height: 10px;
+        border-radius: 999px;
+        background: #eef4f7;
+        border: 1px solid #d7e4ea;
+        overflow: hidden;
+      }
+
+      .progress-fill {
+        width: 0%;
+        height: 100%;
+        background: linear-gradient(130deg, var(--btn-a), var(--btn-b));
+        transition: width 0.2s ease;
+      }
+
+      .metrics {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 8px;
+      }
+
+      .metric {
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: #fff;
+        padding: 8px;
+      }
+
+      .metric .k {
+        font-size: 0.74rem;
+        color: var(--muted);
+      }
+
+      .metric .v {
+        margin-top: 4px;
+        font-size: 0.98rem;
+        font-weight: 700;
+        word-break: break-word;
+      }
+
+      .result {
+        margin-top: 10px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: #ffffff;
+        max-height: 58vh;
+        overflow: auto;
+      }
+
+      .result pre {
+        margin: 0;
+        padding: 10px;
+        font-size: 0.76rem;
+        line-height: 1.45;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+
+      @media (max-width: 980px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+        .metrics {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="topbar">
+        <div>
+          <h1 class="title">路由 / RAG 评估</h1>
+          <p class="sub">所有评估都显示进度条与数据集数量，RAG 支持单独指定评估数据集数量</p>
+        </div>
+        <div class="nav">
+          <a class="link" href="/">聊天页</a>
+          <a class="link" href="/data">数据与示例</a>
+        </div>
+      </div>
+
+      <div class="grid">
+        <section class="card">
+          <h2 class="card-title">评估操作</h2>
+          <p class="note">仅保留路由评估和 RAG 评估。RAG 可设置数据集数量（留空默认全量）。</p>
+          <div class="row">
+            <label for="ragDatasetCountInput">RAG评估数据集数量（可选）</label>
+            <input id="ragDatasetCountInput" type="number" min="1" placeholder="例如 600" />
+            <label class="check">
+              <input id="fixedQtypesEnabled" type="checkbox" />
+              启用固定题型评估
+            </label>
+            <div id="fixedQtypeOptions" class="qtype-options">
+              <label class="check">
+                <input class="fixed-qtype" type="checkbox" value="multiple_choice" />
+                multiple_choice
+              </label>
+              <label class="check">
+                <input class="fixed-qtype" type="checkbox" value="binary" />
+                binary
+              </label>
+              <label class="check">
+                <input class="fixed-qtype" type="checkbox" value="reasoning_reading" />
+                reasoning_reading
+              </label>
+            </div>
+          </div>
+          <button id="runRouteBtn" class="btn" type="button">执行路由评估</button>
+          <button id="runRagBtn" class="btn" type="button">执行RAG评估</button>
+          <button id="cancelEvalBtn" class="btn btn-cancel" type="button">取消当前评估</button>
+        </section>
+
+        <section class="card">
+          <h2 class="card-title">评估结果</h2>
+          <div class="progress-wrap">
+            <div class="progress-head">
+              <span id="datasetCountText">数据集数量：-</span>
+              <span id="progressText">进度：0/0 (0%)</span>
+            </div>
+            <div id="progressStatus" class="progress-status">等待执行</div>
+            <div class="progress-track">
+              <div id="progressBar" class="progress-fill"></div>
+            </div>
+          </div>
+          <div id="metrics" class="metrics"></div>
+          <div class="result">
+            <pre id="resultText">点击左侧按钮开始评估...</pre>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <script>
+      const EVAL_STORAGE_KEY = "liao_teacher_eval_state_v1";
+      const CHAT_STORAGE_KEY = "liao_teacher_chat_state_v1";
+      const SERVER_BOOT_STORAGE_KEY = "liao_teacher_server_boot_id_v1";
+
+      const ragDatasetCountInputEl = document.getElementById("ragDatasetCountInput");
+      const fixedQtypesEnabledEl = document.getElementById("fixedQtypesEnabled");
+      const fixedQtypeOptionsEl = document.getElementById("fixedQtypeOptions");
+      const fixedQtypeEls = Array.from(document.querySelectorAll(".fixed-qtype"));
+      const runRouteBtnEl = document.getElementById("runRouteBtn");
+      const runRagBtnEl = document.getElementById("runRagBtn");
+      const cancelEvalBtnEl = document.getElementById("cancelEvalBtn");
+      const metricsEl = document.getElementById("metrics");
+      const resultTextEl = document.getElementById("resultText");
+      const progressBarEl = document.getElementById("progressBar");
+      const progressTextEl = document.getElementById("progressText");
+      const datasetCountTextEl = document.getElementById("datasetCountText");
+      const progressStatusEl = document.getElementById("progressStatus");
+      const evalButtonBaseLabels = {
+        route: "执行路由评估",
+        rag: "执行RAG评估",
+      };
+
+      const state = {
+        activeJobId: "",
+        runningLabel: "",
+        pollingToken: 0,
+        datasetTotals: {
+          route: 0,
+          rag: 0,
+        },
+      };
+
+      function sleep(ms) {
+        return new Promise((resolve) => setTimeout(resolve, ms));
+      }
+
+      function parseJSONSafe(raw, fallback) {
+        if (!raw) return fallback;
+        try {
+          return JSON.parse(raw);
+        } catch (_) {
+          return fallback;
+        }
+      }
+
+      async function fetchJsonWithTimeout(url, options = {}, timeoutMs = 15000) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), Math.max(1000, Number(timeoutMs || 15000)));
+        try {
+          const resp = await fetch(url, { ...options, signal: controller.signal });
+          let data = {};
+          try {
+            data = await resp.json();
+          } catch (_) {
+            data = {};
+          }
+          if (!resp.ok) {
+            throw new Error(data.error || `HTTP ${resp.status}`);
+          }
+          return data;
+        } catch (err) {
+          if (err && String(err.name || "") === "AbortError") {
+            throw new Error(`请求超时（>${timeoutMs}ms）`);
+          }
+          throw err;
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
+      async function syncBootState() {
+        try {
+          const resp = await fetch("/health");
+          if (!resp.ok) return;
+          const data = await resp.json();
+          const bootId = String(data.boot_id || "").trim();
+          if (!bootId) return;
+          const cached = String(localStorage.getItem(SERVER_BOOT_STORAGE_KEY) || "").trim();
+          if (cached !== bootId) {
+            localStorage.removeItem(EVAL_STORAGE_KEY);
+            localStorage.removeItem(CHAT_STORAGE_KEY);
+            localStorage.setItem(SERVER_BOOT_STORAGE_KEY, bootId);
+          }
+        } catch (_) {
+          // ignore boot sync failure
+        }
+      }
+
+      function formatButtonLabel(baseText, total, hintText = "") {
+        const safeTotal = Math.floor(Number(total || 0));
+        if (!Number.isFinite(safeTotal) || safeTotal <= 0) {
+          return baseText;
+        }
+        if (!hintText) {
+          return `${baseText}（${safeTotal}条）`;
+        }
+        return `${baseText}（${hintText}${safeTotal}条）`;
+      }
+
+      function renderEvalButtonLabels() {
+        runRouteBtnEl.textContent = formatButtonLabel(evalButtonBaseLabels.route, state.datasetTotals.route);
+        runRagBtnEl.textContent = formatButtonLabel(evalButtonBaseLabels.rag, state.datasetTotals.rag, "可用");
+      }
+
+      async function loadEvalDatasetTotals() {
+        try {
+          const data = await fetchJsonWithTimeout("/data/view", {}, 10000);
+          const routeTotalFromList = Array.isArray(data.route_eval_dataset) ? data.route_eval_dataset.length : 0;
+          state.datasetTotals.route = Number(data.route_eval_dataset_total || routeTotalFromList || 0);
+          state.datasetTotals.rag = Number(data.rag_eval_dataset_total || 0);
+        } catch (_) {
+          state.datasetTotals.route = 0;
+          state.datasetTotals.rag = 0;
+        }
+        renderEvalButtonLabels();
+      }
+
+      function syncActionButtons() {
+        const hasActiveJob = Boolean(state.activeJobId);
+        runRouteBtnEl.disabled = hasActiveJob;
+        runRagBtnEl.disabled = hasActiveJob;
+        cancelEvalBtnEl.disabled = !hasActiveJob;
+      }
+
+      function selectedFixedQtypes() {
+        return fixedQtypeEls
+          .filter((el) => el.checked)
+          .map((el) => String(el.value || "").trim())
+          .filter(Boolean);
+      }
+
+      function syncFixedQtypeOptions() {
+        const enabled = Boolean(fixedQtypesEnabledEl.checked);
+        fixedQtypeOptionsEl.style.opacity = enabled ? "1" : "0.55";
+        for (const el of fixedQtypeEls) {
+          el.disabled = !enabled;
+        }
+      }
+
+      function renderMetrics(metrics) {
+        metricsEl.innerHTML = "";
+        const entries = Object.entries(metrics || {});
+        for (const [k, v] of entries) {
+          const node = document.createElement("div");
+          node.className = "metric";
+          node.innerHTML = `<div class="k">${k}</div><div class="v">${v}</div>`;
+          metricsEl.appendChild(node);
+        }
+      }
+
+      function buildDisplayedMetrics(result) {
+        const merged = { ...(result?.metrics || {}) };
+        const byType = result?.question_type_metrics || {};
+        const byTask = result?.task_metrics || {};
+
+        for (const [qtype, row] of Object.entries(byType)) {
+          const item = row || {};
+          if (item.question_type_accuracy !== undefined) merged[`qtype.${qtype}.accuracy`] = item.question_type_accuracy;
+          if (item.retrieval_hit_rate !== undefined) merged[`qtype.${qtype}.hit_rate`] = item.retrieval_hit_rate;
+          if (item.top1_answer_match_rate !== undefined) merged[`qtype.${qtype}.top1_match`] = item.top1_answer_match_rate;
+        }
+
+        for (const [taskName, row] of Object.entries(byTask)) {
+          const item = row || {};
+          if (item.question_type_accuracy !== undefined) merged[`task.${taskName}.accuracy`] = item.question_type_accuracy;
+          if (item.retrieval_hit_rate !== undefined) merged[`task.${taskName}.hit_rate`] = item.retrieval_hit_rate;
+          if (item.top1_answer_match_rate !== undefined) merged[`task.${taskName}.top1_match`] = item.top1_answer_match_rate;
+        }
+        return merged;
+      }
+
+      function updateProgress(progress, datasetTotal, statusText) {
+        const safeTotal = Number(datasetTotal || progress?.total || 0);
+        const processed = Number(progress?.processed || 0);
+        const percent = Math.max(0, Math.min(100, Number(progress?.percent || 0)));
+        datasetCountTextEl.textContent = `数据集数量：${safeTotal}`;
+        progressTextEl.textContent = `进度：${processed}/${safeTotal} (${percent.toFixed(2)}%)`;
+        progressBarEl.style.width = `${percent}%`;
+        if (typeof statusText === "string" && statusText) {
+          progressStatusEl.textContent = statusText;
+        }
+      }
+
+      function saveEvalState() {
+        const payload = {
+          ragDatasetCount: String(ragDatasetCountInputEl.value || "").trim(),
+          fixedQtypesEnabled: Boolean(fixedQtypesEnabledEl.checked),
+          fixedQtypes: selectedFixedQtypes(),
+          activeJobId: state.activeJobId || "",
+          runningLabel: state.runningLabel || "",
+          progress: {
+            datasetCountText: datasetCountTextEl.textContent || "",
+            progressText: progressTextEl.textContent || "",
+            progressWidth: progressBarEl.style.width || "0%",
+            statusText: progressStatusEl.textContent || "",
+          },
+          resultText: resultTextEl.textContent || "",
+          metrics: Array.from(metricsEl.querySelectorAll(".metric")).map((node) => {
+            const keyEl = node.querySelector(".k");
+            const valEl = node.querySelector(".v");
+            return [keyEl?.textContent || "", valEl?.textContent || ""];
+          }),
+        };
+        try {
+          localStorage.setItem(EVAL_STORAGE_KEY, JSON.stringify(payload));
+        } catch (_) {
+          // ignore localStorage write failure
+        }
+      }
+
+      function restoreEvalState() {
+        const payload = parseJSONSafe(localStorage.getItem(EVAL_STORAGE_KEY), {});
+        if (typeof payload.ragDatasetCount === "string") {
+          ragDatasetCountInputEl.value = payload.ragDatasetCount;
+        }
+        fixedQtypesEnabledEl.checked = Boolean(payload.fixedQtypesEnabled);
+        const restoredTypes = Array.isArray(payload.fixedQtypes) ? payload.fixedQtypes.map((v) => String(v)) : [];
+        for (const el of fixedQtypeEls) {
+          el.checked = restoredTypes.includes(String(el.value));
+        }
+        syncFixedQtypeOptions();
+        state.activeJobId = String(payload.activeJobId || "").trim();
+        state.runningLabel = String(payload.runningLabel || "").trim();
+
+        const progress = payload.progress || {};
+        if (progress.datasetCountText) datasetCountTextEl.textContent = progress.datasetCountText;
+        if (progress.progressText) progressTextEl.textContent = progress.progressText;
+        if (progress.progressWidth) progressBarEl.style.width = progress.progressWidth;
+        if (progress.statusText) progressStatusEl.textContent = progress.statusText;
+
+        resultTextEl.textContent = String(payload.resultText || resultTextEl.textContent);
+        const metricRows = Array.isArray(payload.metrics) ? payload.metrics : [];
+        if (metricRows.length > 0) {
+          renderMetrics(Object.fromEntries(metricRows));
+        }
+      }
+
+      function clearActiveJob() {
+        state.activeJobId = "";
+        state.runningLabel = "";
+      }
+
+      function buildRagPayload() {
+        const raw = String(ragDatasetCountInputEl.value || "").trim();
+        const enabled = Boolean(fixedQtypesEnabledEl.checked);
+        const qtypes = selectedFixedQtypes();
+        const payload = {};
+        if (enabled) {
+          if (!qtypes.length) {
+            throw new Error("启用固定题型后，至少选择一个题型");
+          }
+          payload.fixed_qtypes_enabled = true;
+          payload.fixed_qtypes = qtypes;
+        }
+        if (!raw) return payload;
+        const value = Number(raw);
+        if (!Number.isFinite(value) || value <= 0) {
+          throw new Error("RAG评估数据集数量必须是正整数");
+        }
+        payload.dataset_count = Math.floor(value);
+        return payload;
+      }
+
+      async function startJob(endpoint, payload) {
+        return fetchJsonWithTimeout(
+          endpoint,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload || {}),
+          },
+          15000
+        );
+      }
+
+      async function getJob(jobId) {
+        return fetchJsonWithTimeout(`/evaluate/job/${jobId}`, {}, 10000);
+      }
+
+      async function cancelJob(jobId) {
+        return fetchJsonWithTimeout(
+          `/evaluate/job/${jobId}/cancel`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({}),
+          },
+          10000
+        );
+      }
+
+      function isUnknownJobError(err) {
+        const message = String(err || "");
+        return message.includes("unknown eval job") || message.includes("HTTP 404");
+      }
+
+      async function pollJob(jobId, runningLabel) {
+        const token = ++state.pollingToken;
+        syncActionButtons();
+
+        try {
+          while (token === state.pollingToken) {
+            let job;
+            try {
+              job = await getJob(jobId);
+            } catch (err) {
+              if (isUnknownJobError(err)) {
+                clearActiveJob();
+                progressStatusEl.textContent = `${runningLabel}任务已失效，已清理旧状态`;
+                saveEvalState();
+                return;
+              }
+              throw err;
+            }
+            if (token !== state.pollingToken) return;
+
+            updateProgress(job.progress, job.dataset_total, `${runningLabel}进行中`);
+            saveEvalState();
+
+            if (job.status === "completed") {
+              const result = job.result || {};
+              renderMetrics(buildDisplayedMetrics(result));
+              resultTextEl.textContent = JSON.stringify(result, null, 2);
+              updateProgress(job.progress, job.dataset_total, `${runningLabel}已完成`);
+              clearActiveJob();
+              saveEvalState();
+              syncActionButtons();
+              return;
+            }
+            if (job.status === "failed") {
+              clearActiveJob();
+              saveEvalState();
+              syncActionButtons();
+              throw new Error(job.error || "评估任务执行失败");
+            }
+            if (job.status === "cancelled") {
+              clearActiveJob();
+              progressStatusEl.textContent = `${runningLabel}已取消`;
+              resultTextEl.textContent = `${runningLabel}已取消`;
+              saveEvalState();
+              syncActionButtons();
+              return;
+            }
+            await sleep(300);
+          }
+        } finally {
+          if (token === state.pollingToken) {
+            syncActionButtons();
+          }
+        }
+      }
+
+      async function runEval(startEndpoint, payloadBuilder, runningLabel) {
+        if (state.activeJobId) {
+          try {
+            const prev = await getJob(state.activeJobId);
+            if (String(prev.status || "") === "running") {
+              throw new Error("已有评估任务在运行，请稍候");
+            }
+          } catch (err) {
+            if (!isUnknownJobError(err)) throw err;
+          }
+          clearActiveJob();
+          saveEvalState();
+        }
+
+        syncActionButtons();
+        renderMetrics({});
+        resultTextEl.textContent = "评估任务已创建，正在等待执行...";
+        progressStatusEl.textContent = "正在启动任务...";
+        saveEvalState();
+
+        try {
+          const payload = payloadBuilder ? payloadBuilder() : {};
+          const created = await startJob(startEndpoint, payload);
+          state.activeJobId = String(created.job_id || "");
+          state.runningLabel = runningLabel;
+          syncActionButtons();
+          updateProgress(created.progress, created.dataset_total, `${runningLabel}进行中`);
+          saveEvalState();
+          await pollJob(state.activeJobId, runningLabel);
+        } finally {
+          syncActionButtons();
+          saveEvalState();
+        }
+      }
+
+      async function resumeEvalIfNeeded() {
+        if (!state.activeJobId) return;
+        const label = state.runningLabel || "评估任务";
+        progressStatusEl.textContent = `${label}恢复中...`;
+        saveEvalState();
+        try {
+          await pollJob(state.activeJobId, label);
+        } catch (err) {
+          clearActiveJob();
+          progressStatusEl.textContent = `${label}失败：${err}`;
+          resultTextEl.textContent = `${label}失败：${err}`;
+          saveEvalState();
+        }
+      }
+
+      ragDatasetCountInputEl.addEventListener("input", () => {
+        saveEvalState();
+      });
+      fixedQtypesEnabledEl.addEventListener("change", () => {
+        syncFixedQtypeOptions();
+        saveEvalState();
+      });
+      fixedQtypeEls.forEach((el) => {
+        el.addEventListener("change", () => {
+          saveEvalState();
+        });
+      });
+
+      runRouteBtnEl.addEventListener("click", async () => {
+        try {
+          await runEval("/evaluate/route/start", null, "路由评估");
+        } catch (err) {
+          progressStatusEl.textContent = `路由评估失败：${err}`;
+          resultTextEl.textContent = `路由评估失败：${err}`;
+          saveEvalState();
+        }
+      });
+
+      runRagBtnEl.addEventListener("click", async () => {
+        try {
+          await runEval("/evaluate/rag/start", buildRagPayload, "RAG评估");
+        } catch (err) {
+          progressStatusEl.textContent = `RAG评估失败：${err}`;
+          resultTextEl.textContent = `RAG评估失败：${err}`;
+          saveEvalState();
+        }
+      });
+
+      cancelEvalBtnEl.addEventListener("click", async () => {
+        if (!state.activeJobId) return;
+        const label = state.runningLabel || "评估任务";
+        try {
+          await cancelJob(state.activeJobId);
+          clearActiveJob();
+          progressStatusEl.textContent = `${label}已取消`;
+          resultTextEl.textContent = `${label}已取消`;
+          saveEvalState();
+          syncActionButtons();
+        } catch (err) {
+          progressStatusEl.textContent = `取消失败：${err}`;
+          resultTextEl.textContent = `取消失败：${err}`;
+          saveEvalState();
+        }
+      });
+
+      (async () => {
+        await syncBootState();
+        await loadEvalDatasetTotals();
+        restoreEvalState();
+        syncFixedQtypeOptions();
+        syncActionButtons();
+        await resumeEvalIfNeeded();
+      })();
+    </script>
+  </body>
+</html>
