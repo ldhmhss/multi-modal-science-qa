@@ -2,7 +2,7 @@ nameOverride: ""
 fullnameOverride: ""
 
 image:
-  repository: ghcr.io/ldhmhss/science-qa-rag-platform
+  repository: ghcr.io/ldhmhss/multi-modal-science-qa
   tag: latest
   pullPolicy: IfNotPresent
 

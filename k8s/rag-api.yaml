@@ -48,7 +48,7 @@ spec:
               app: rag-api
       containers:
         - name: rag-api
-          image: ghcr.io/ldhmhss/science-qa-rag-platform:latest
+          image: ghcr.io/ldhmhss/multi-modal-science-qa:latest
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

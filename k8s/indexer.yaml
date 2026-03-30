@@ -16,7 +16,7 @@ spec:
         fsGroup: 10001
       containers:
         - name: index-builder
-          image: ghcr.io/ldhmhss/science-qa-rag-platform:latest
+          image: ghcr.io/ldhmhss/multi-modal-science-qa:latest
           imagePullPolicy: IfNotPresent
           command:
             - python
@@ -80,7 +80,7 @@ spec:
             fsGroup: 10001
           containers:
             - name: verify-index
-              image: ghcr.io/ldhmhss/science-qa-rag-platform:latest
+              image: ghcr.io/ldhmhss/multi-modal-science-qa:latest
               imagePullPolicy: IfNotPresent
               command:
                 - python
