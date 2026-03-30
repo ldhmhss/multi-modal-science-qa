@@ -7,7 +7,7 @@ from src.config import ensure_runtime_dirs, get_settings, setup_logging
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Local helper CLI for agent-new")
+    parser = argparse.ArgumentParser(description="Local helper CLI for science-qa-rag-platform")
     parser.add_argument(
         "command",
         choices=["show-config", "init-runtime"],

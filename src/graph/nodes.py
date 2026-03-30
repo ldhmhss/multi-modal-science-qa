@@ -429,6 +429,24 @@ def _looks_like_question_text(text: str) -> bool:
     return False
 
 
+def _allow_direct_inference_without_retrieval(*, intent: str, question_type: str, user_question: str) -> bool:
+    """For explicit objective questions, allow direct inference even when retrieval is weak."""
+    normalized_intent = str(intent or "").strip().lower()
+    normalized_qtype = str(question_type or "").strip().lower()
+    if normalized_intent != "solve_question_rag":
+        return False
+    if normalized_qtype not in {"multiple_choice", "choice", "binary", "yes_no", "true_false"}:
+        return False
+    value = str(user_question or "").strip()
+    if not value:
+        return False
+    # Typical explicit option pattern: A./B./C./D.
+    if re.search(r"(?is)\b[a-d]\s*[\.\)]\s*.+\b[b-d]\s*[\.\)]\s*.+", value):
+        return True
+    # Standard objective question with question mark also acceptable.
+    return ("?" in value) or ("？" in value)
+
+
 def _extract_actual_question_for_retrieval(
     *,
     rewritten_question: str,
@@ -510,6 +528,113 @@ def _build_generate_query(base_query: str, constraints: dict[str, str]) -> str:
     if compact:
         return compact
     return str(base_query or "").strip()
+
+
+def _compact_display_text(text: Any, *, limit: int = 220) -> str:
+    value = re.sub(r"\s+", " ", str(text or "")).strip()
+    if len(value) <= limit:
+        return value
+    return value[: max(0, limit - 3)].rstrip() + "..."
+
+
+def _extract_labeled_block(text: Any, labels: tuple[str, ...]) -> str:
+    raw = str(text or "").replace("\r\n", "\n")
+    if not raw.strip():
+        return ""
+    for label in labels:
+        pattern = re.compile(
+            rf"(?is)\b{re.escape(label)}\s*:\s*(.+?)(?=\n[A-Za-z][A-Za-z ]*:\s|\Z)"
+        )
+        match = pattern.search(raw)
+        if match:
+            return _compact_display_text(match.group(1))
+    return ""
+
+
+def _pick_first_non_empty(*values: Any) -> str:
+    for item in values:
+        value = str(item or "").strip()
+        if value:
+            return value
+    return ""
+
+
+def _select_retrieval_fallback_answer(state: GraphState) -> str:
+    retrieval = state.get("retrieval", {}) if isinstance(state.get("retrieval"), dict) else {}
+    hits = retrieval.get("hits", []) if isinstance(retrieval.get("hits"), list) else []
+    top_hit = hits[0] if hits and isinstance(hits[0], dict) else {}
+
+    metadata_candidates: list[dict[str, Any]] = []
+    for key in ("parent_metadata", "metadata", "chunk_metadata"):
+        value = top_hit.get(key)
+        if isinstance(value, dict):
+            metadata_candidates.append(value)
+
+    answer = ""
+    answer_index = ""
+    for meta in metadata_candidates:
+        answer = _pick_first_non_empty(answer, meta.get("answer"), meta.get("answer_text"))
+        answer_index = _pick_first_non_empty(answer_index, meta.get("answer_index"))
+        if answer and answer_index:
+            break
+
+    history = state.get("history", []) if isinstance(state.get("history"), list) else []
+    if not answer and history:
+        target_round = _extract_referenced_round(
+            user_question=state.get("user_question", ""),
+            rewrite_result=state.get("rewrite_result", {}) if isinstance(state.get("rewrite_result"), dict) else {},
+            history=history,
+        )
+        target = {}
+        if target_round > 0:
+            for item in history:
+                try:
+                    if int(item.get("round_num", 0)) == target_round:
+                        target = item
+                        break
+                except (TypeError, ValueError):
+                    continue
+        if not target:
+            target = history[-1]
+        if isinstance(target, dict):
+            answer = _pick_first_non_empty(answer, target.get("answer"), target.get("system_response"))
+
+    evidence = _pick_first_non_empty(
+        _extract_labeled_block(top_hit.get("parent_text", ""), ("Solution", "Lecture", "Context")),
+        _extract_labeled_block(top_hit.get("chunk_text", ""), ("Solution", "Lecture", "Context")),
+        _compact_display_text(top_hit.get("chunk_text", "")),
+        _compact_display_text(top_hit.get("text", "")),
+    )
+
+    intent = str(state.get("intent", "")).strip()
+    if intent == "generate_question_rag":
+        return (
+            "当前生成模型暂时不可用，已命中相关题目样例。"
+            + (f" 可参考的题干片段：{evidence}" if evidence else "")
+        )
+
+    if answer:
+        answer_line = f"根据已命中的检索结果，答案是：{answer}。"
+        if answer_index and answer_index not in {"-1", ""}:
+            answer_line += f" 参考选项序号：{answer_index}。"
+        if evidence and answer.lower() not in evidence.lower():
+            answer_line += f"\n依据：{evidence}"
+        answer_line += "\n说明：当前模型推理服务暂时不可用，本次先返回检索兜底结果。"
+        return answer_line
+
+    if evidence:
+        return (
+            "当前模型推理服务暂时不可用，我先返回检索到的关键信息："
+            f"{evidence}\n说明：这是基于检索结果生成的兜底答复。"
+        )
+    return ""
+
+
+def _build_public_exception_message(state: GraphState) -> str:
+    intent = str(state.get("intent", "")).strip()
+    if intent == "generate_question_rag":
+        return "当前出题服务暂时不可用，请稍后重试。"
+    return "系统暂时不可用，请稍后重试。"
 
 
 class GraphNodes:
@@ -798,9 +923,26 @@ class GraphNodes:
         if effective_intent == "generate_question_rag":
             retrieval_result["generate_constraints"] = generate_constraints
             retrieval_result["generate_filter_used"] = generate_filter or {}
-        retrieval_result["elapsed_ms"] = round((time.perf_counter() - started) * 1000.0, 3)
+        retrieval_profile = (
+            retrieval_result.get("retrieval_profile", {})
+            if isinstance(retrieval_result.get("retrieval_profile"), dict)
+            else {}
+        )
+        retrieval_elapsed_ms = round(float(retrieval_profile.get("vector_query_elapsed_ms", 0.0) or 0.0), 3)
+        retrieval_result["retrieval_elapsed_ms"] = retrieval_elapsed_ms
+        retrieval_result["elapsed_ms"] = retrieval_elapsed_ms
+        retrieval_result["node_elapsed_ms"] = round((time.perf_counter() - started) * 1000.0, 3)
         policy = retrieval_result.get("policy", {})
         action = policy.get("action", "reject")
+        if action in {"fallback", "reject"} and _allow_direct_inference_without_retrieval(
+            intent=effective_intent,
+            question_type=retrieval_question_type,
+            user_question=str(state.get("user_question", "")),
+        ):
+            policy["action"] = "answer"
+            policy["override_reason"] = "objective_question_direct_inference"
+            action = "answer"
+            retrieval_result["policy"] = policy
         timing = _record_node_timing(
             state,
             node_name="Retrieval",
@@ -912,16 +1054,40 @@ class GraphNodes:
         prompt = build_prompt({"intent": intent, "payload": payload})
         model_started = time.perf_counter()
         try:
+            max_tokens = max(64, int(self.settings.max_model_output_tokens))
+            temperature = max(0.0, float(self.settings.model_temperature))
             inference_resp = self.model_service.execute(
-                ModelInferenceRequest(prompt=prompt, max_length=1024, temperature=0.3)
+                ModelInferenceRequest(prompt=prompt, max_length=max_tokens, temperature=temperature)
             ).model_dump(mode="json")
         except Exception as exc:  # noqa: BLE001
-            inference_resp = {
-                "code": 500,
-                "message": "Model inference failed.",
-                "inference_result": "",
-                "error": str(exc),
-            }
+            fallback_answer = _select_retrieval_fallback_answer(state)
+            if fallback_answer:
+                inference_resp = {
+                    "code": 200,
+                    "message": "模型推理服务暂时不可用，已切换为检索兜底回答。",
+                    "inference_result": fallback_answer,
+                    "error": str(exc),
+                    "degraded": True,
+                    "backend": "retrieval_fallback",
+                }
+            else:
+                inference_resp = {
+                    "code": 500,
+                    "message": "Model inference failed.",
+                    "inference_result": "",
+                    "error": str(exc),
+                }
+        if int(inference_resp.get("code", 500) or 500) != 200:
+            fallback_answer = _select_retrieval_fallback_answer(state)
+            if fallback_answer:
+                inference_resp = {
+                    **inference_resp,
+                    "code": 200,
+                    "message": "模型推理服务暂时不可用，已切换为检索兜底回答。",
+                    "inference_result": fallback_answer,
+                    "degraded": True,
+                    "backend": "retrieval_fallback",
+                }
         inference_resp["elapsed_ms"] = round((time.perf_counter() - model_started) * 1000.0, 3)
         timing = _record_node_timing(state, node_name="Inference", node_started=node_started)
 
@@ -972,12 +1138,11 @@ class GraphNodes:
 
     def exception(self, state: GraphState) -> GraphState:
         node_started = time.perf_counter()
-        message = state.get("error", "") or "系统暂时不可用，请稍后重试。"
         timing = _record_node_timing(state, node_name="Exception", node_started=node_started)
         timing = _mark_milestone_now(timing, "time_to_final_response_ms")
         return {
             **state,
-            "final_response": f"系统异常：{message}",
+            "final_response": _build_public_exception_message(state),
             "trace": _append_trace(state, "Exception"),
             "timing": timing,
         }

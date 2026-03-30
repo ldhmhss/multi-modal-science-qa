@@ -4,12 +4,6 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>廖老师科学问答</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;700&family=ZCOOL+XiaoWei&display=swap"
-      rel="stylesheet"
-    />
     <style>
       :root {
         --bg-a: #f1fbff;
@@ -39,7 +33,7 @@
       }
 
       body {
-        font-family: "Outfit", "Segoe UI", sans-serif;
+        font-family: "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", "Segoe UI", sans-serif;
         color: var(--ink);
         background:
           radial-gradient(circle at 12% 8%, rgba(0, 164, 184, 0.2), transparent 26%),
@@ -67,9 +61,16 @@
         background: linear-gradient(180deg, #ffffff, #f5fbff);
       }
 
+      .topbar-right {
+        display: flex;
+        align-items: flex-start;
+        justify-content: flex-end;
+        gap: 10px;
+      }
+
       .title {
         margin: 0;
-        font-family: "ZCOOL XiaoWei", serif;
+        font-family: "STKaiti", "KaiTi", "Songti SC", serif;
         font-size: 1.32rem;
         letter-spacing: 0.4px;
       }
@@ -84,6 +85,8 @@
         display: flex;
         gap: 8px;
         align-items: center;
+        flex-wrap: wrap;
+        justify-content: flex-end;
       }
 
       .link {
@@ -107,6 +110,47 @@
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+      }
+
+      .health-card {
+        min-width: 280px;
+        max-width: 340px;
+        border: 1px solid #c8dce8;
+        border-radius: 12px;
+        background: #f8fcff;
+        padding: 8px 10px;
+      }
+
+      .health-title {
+        margin: 0 0 4px;
+        font-size: 0.78rem;
+        color: #2f4e61;
+        font-weight: 700;
+      }
+
+      .health-line {
+        margin: 0;
+        font-size: 0.74rem;
+        color: #496272;
+        line-height: 1.35;
+      }
+
+      .health-line.ok {
+        color: #1c7b56;
+      }
+
+      .health-line.warn {
+        color: #8a5a14;
+      }
+
+      .health-line.fail {
+        color: #9b2436;
+      }
+
+      .health-time {
+        margin: 4px 0 0;
+        font-size: 0.72rem;
+        color: #6d8596;
       }
 
       .main {
@@ -308,6 +352,23 @@
       }
 
       @media (max-width: 980px) {
+        .topbar {
+          flex-wrap: wrap;
+          gap: 12px;
+        }
+
+        .topbar-right {
+          width: 100%;
+          justify-content: space-between;
+          flex-wrap: wrap;
+        }
+
+        .health-card {
+          min-width: 220px;
+          max-width: none;
+          flex: 1 1 260px;
+        }
+
         .main {
           grid-template-columns: 1fr;
           height: auto;
@@ -337,10 +398,21 @@
           <h1 class="title">廖老师</h1>
           <p class="sub">支持路由判断、代指重写、RAG 检索与推理过程展示</p>
         </div>
-        <div class="nav">
-          <a class="link" href="/eval">评估页</a>
-          <a class="link" href="/data">数据与示例</a>
-          <div id="sessionBadge" class="badge">session: creating...</div>
+        <div class="topbar-right">
+          <div class="nav">
+            <a class="link" href="/eval">评估页</a>
+            <a class="link" href="/data">数据与示例</a>
+            <div id="sessionBadge" class="badge">session: creating...</div>
+          </div>
+          <div id="healthCard" class="health-card">
+            <p class="health-title">服务状态</p>
+            <p id="liveStatus" class="health-line">进程存活检查：检测中...</p>
+            <p id="healthStatus" class="health-line">健康信息总览：检测中...</p>
+            <p id="readyStatus" class="health-line">就绪检查：检测中...</p>
+            <p id="currentModelStatus" class="health-line">当前模型：检测中...</p>
+            <p id="modelOptionsStatus" class="health-line">推荐模型：检测中...</p>
+            <p id="healthUpdatedAt" class="health-time">最近更新：--</p>
+          </div>
         </div>
       </div>
 
@@ -358,13 +430,13 @@
             <div id="contextBox" class="context-box">暂无上下文</div>
           </div>
 
-          <div class="composer">
-            <div class="toolbar">
-              <div class="toolbar-note">系统输出在左，用户输入在右</div>
-              <div class="btn-group">
-                <button id="newSessionBtn" class="btn btn-new" type="button">开启新对话</button>
-              </div>
-            </div>
+	          <div class="composer">
+	            <div class="toolbar">
+	              <div class="toolbar-note"></div>
+	              <div class="btn-group">
+	                <button id="newSessionBtn" class="btn btn-new" type="button">开启新对话</button>
+	              </div>
+	            </div>
             <form id="chatForm" class="editor">
               <textarea id="questionInput" placeholder="请输入问题..."></textarea>
               <button id="sendBtn" class="btn btn-send" type="submit">发送</button>
@@ -381,6 +453,7 @@
       const MAX_STORED_MESSAGES = 200;
       const PENDING_REQUEST_TTL_MS = 180000;
       const PENDING_SYNC_INTERVAL_MS = 2500;
+      const HEALTH_REFRESH_INTERVAL_MS = 10000;
 
       const state = {
         sessionId: "",
@@ -398,6 +471,12 @@
       const inputEl = document.getElementById("questionInput");
       const sendBtnEl = document.getElementById("sendBtn");
       const newSessionBtnEl = document.getElementById("newSessionBtn");
+      const liveStatusEl = document.getElementById("liveStatus");
+      const healthStatusEl = document.getElementById("healthStatus");
+      const readyStatusEl = document.getElementById("readyStatus");
+      const currentModelStatusEl = document.getElementById("currentModelStatus");
+      const modelOptionsStatusEl = document.getElementById("modelOptionsStatus");
+      const healthUpdatedAtEl = document.getElementById("healthUpdatedAt");
 
       function parseJSONSafe(raw, fallback) {
         if (!raw) return fallback;
@@ -470,7 +549,7 @@
 
       async function syncBootState() {
         try {
-          const resp = await fetch("/health");
+          const resp = await fetchWithTimeout("/health", {}, 1500);
           if (!resp.ok) return;
           const data = await resp.json();
           const bootId = String(data.boot_id || "").trim();
@@ -484,6 +563,115 @@
         } catch (_) {
           // ignore boot sync failure
         }
+      }
+
+      function setHealthLine(el, label, text, level) {
+        if (!el) return;
+        el.textContent = `${label}：${text}`;
+        el.classList.remove("ok", "warn", "fail");
+        if (level) {
+          el.classList.add(level);
+        }
+      }
+
+      function summarizeFailedChecks(checks) {
+        if (!checks || typeof checks !== "object") return "";
+        const labels = {
+          runtime_initialized: "运行时初始化",
+          model_path_exists: "模型路径",
+          chroma_dir_ready: "向量库目录",
+          log_dir_ready: "日志目录",
+          api_key_configured: "API 密钥",
+        };
+        const failed = Object.entries(checks)
+          .filter(([, value]) => value !== true)
+          .map(([key]) => labels[key] || key);
+        return failed.slice(0, 2).join("、");
+      }
+
+      async function queryHealthEndpoint(path) {
+        const resp = await fetchWithTimeout(path, {}, 5000);
+        let data = {};
+        try {
+          data = await resp.json();
+        } catch (_) {
+          data = {};
+        }
+        return { ok: resp.ok, status: resp.status, data };
+      }
+
+      async function refreshHealthCard() {
+        try {
+          const [liveRes, healthRes, readyRes] = await Promise.all([
+            queryHealthEndpoint("/live"),
+            queryHealthEndpoint("/health"),
+            queryHealthEndpoint("/ready"),
+          ]);
+
+          setHealthLine(
+            liveStatusEl,
+            "进程存活检查",
+            liveRes.ok ? "正常" : `异常（HTTP ${liveRes.status}）`,
+            liveRes.ok ? "ok" : "fail"
+          );
+
+          if (!healthRes.ok) {
+            setHealthLine(healthStatusEl, "健康信息总览", `异常（HTTP ${healthRes.status}）`, "fail");
+            setHealthLine(currentModelStatusEl, "当前模型", "获取失败", "warn");
+            setHealthLine(modelOptionsStatusEl, "推荐模型", "获取失败", "warn");
+          } else {
+            const degraded = !healthRes.data.ready || String(healthRes.data.status || "") !== "ok";
+            const failedSummary = summarizeFailedChecks(healthRes.data.checks);
+            const text = degraded
+              ? failedSummary
+                ? `降级（${failedSummary}）`
+                : "降级"
+              : "正常";
+            setHealthLine(healthStatusEl, "健康信息总览", text, degraded ? "warn" : "ok");
+            const currentModel = String(healthRes.data.current_model || "").trim() || "未配置";
+            setHealthLine(currentModelStatusEl, "当前模型", currentModel, "ok");
+            const recommendations = Array.isArray(healthRes.data.recommended_text_models)
+              ? healthRes.data.recommended_text_models
+              : [];
+            const preferred = recommendations
+              .filter((item) => item && item.recommended)
+              .map((item) => String(item.label || item.model || "").trim())
+              .filter(Boolean);
+            const backup = recommendations
+              .filter((item) => item && !item.recommended && /可用/.test(String(item.availability_note || "")))
+              .map((item) => String(item.label || item.model || "").trim())
+              .filter(Boolean);
+            const summary = []
+              .concat(preferred.slice(0, 1))
+              .concat(backup.slice(0, 1))
+              .join(" / ");
+            setHealthLine(modelOptionsStatusEl, "推荐模型", summary || "暂无推荐", "ok");
+          }
+
+          setHealthLine(
+            readyStatusEl,
+            "就绪检查",
+            readyRes.ok ? "就绪" : `未就绪（HTTP ${readyRes.status}）`,
+            readyRes.ok ? "ok" : "warn"
+          );
+        } catch (_) {
+          setHealthLine(liveStatusEl, "进程存活检查", "检测失败", "fail");
+          setHealthLine(healthStatusEl, "健康信息总览", "检测失败", "fail");
+          setHealthLine(readyStatusEl, "就绪检查", "检测失败", "fail");
+          setHealthLine(currentModelStatusEl, "当前模型", "检测失败", "warn");
+          setHealthLine(modelOptionsStatusEl, "推荐模型", "检测失败", "warn");
+        } finally {
+          if (healthUpdatedAtEl) {
+            healthUpdatedAtEl.textContent = `最近更新：${new Date().toLocaleTimeString("zh-CN", { hour12: false })}`;
+          }
+        }
+      }
+
+      function startHealthPolling() {
+        refreshHealthCard();
+        setInterval(() => {
+          refreshHealthCard();
+        }, HEALTH_REFRESH_INTERVAL_MS);
       }
 
       function setSessionBadge() {
@@ -586,7 +774,9 @@
           return;
         }
         for (const message of state.messages) {
-          appendBubble(message.role, message.label, message.text, { persist: false });
+          const normalizedText =
+            message.role === "assistant" ? ensureAssistantStyle(message.text) : String(message.text || "");
+          appendBubble(message.role, message.label, normalizedText, { persist: false });
         }
       }
 
@@ -671,6 +861,17 @@
         return lines.join("\n");
       }
 
+      function ensureAssistantStyle(rawText) {
+        const text = String(rawText || "").trim();
+        if (!text) {
+          return "角色：廖老师（科学问答）\n最终回答：\n\n系统状态：\n1) 状态缺失：未获取到系统结构化状态。";
+        }
+        if (text.includes("最终回答：") && text.includes("系统状态：")) {
+          return text;
+        }
+        return `角色：廖老师（科学问答）\n最终回答：${text}\n\n系统状态：\n1) 状态缺失：历史记录仅包含最终回答，未保存结构化状态。`;
+      }
+
       async function getSessionRecords() {
         if (!state.sessionId) return [];
         const resp = await fetchWithTimeout(`/session/${encodeURIComponent(state.sessionId)}/history`, {}, 12000);
@@ -686,7 +887,7 @@
         for (const item of records) {
           const q = String(item?.user_question || "").trim();
           const rich = String(item?.metadata?.assistant_display_text || "").trim();
-          const a = rich || String(item?.system_response || "").trim();
+          const a = ensureAssistantStyle(rich || String(item?.system_response || "").trim());
           if (q) nextMessages.push({ role: "user", label: "用户", text: q });
           if (a) nextMessages.push({ role: "assistant", label: "系统", text: a });
         }
@@ -714,10 +915,10 @@
         const rows = Array.isArray(records) ? records : await getSessionRecords();
         const resolved = findResolvedPendingRecord(rows);
         if (resolved) {
-          const resolvedText =
+          const resolvedRaw =
             String(resolved?.metadata?.assistant_display_text || "").trim() ||
             String(resolved?.system_response || "").trim();
-          const patched = replaceLastAssistantMessage(resolvedText);
+          const patched = replaceLastAssistantMessage(ensureAssistantStyle(resolvedRaw));
           if (!patched && rows.length > 0) {
             renderMessagesFromRecords(rows);
           }
@@ -871,7 +1072,7 @@
             state.sessionId = String(data.session_id);
             setSessionBadge();
           }
-          const message = buildAssistantText(data);
+          const message = ensureAssistantStyle(String(data.assistant_display_text || "").trim() || buildAssistantText(data));
           pending.textContent = message;
           updateLastStoredMessage(message);
           clearPendingTurn();
@@ -924,7 +1125,8 @@
       });
 
       (async () => {
-        await syncBootState();
+        startHealthPolling();
+        syncBootState().catch(() => {});
         restoreChatState();
         setSessionBadge();
         inputEl.value = state.draft || "";

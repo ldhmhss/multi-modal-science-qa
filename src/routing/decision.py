@@ -65,6 +65,64 @@ FOLLOWUP_HINT_TOKENS = (
     "上一道题",
     "前一题",
 )
+FOLLOWUP_REFERENCE_TOKENS = (
+    "这个选项",
+    "那个选项",
+    "这个句子",
+    "那这道题",
+    "上一步",
+    "第三个问题",
+    "做错的原因",
+    "generated before",
+    "that option",
+    "this option",
+    "this one",
+    "that one",
+    "the answer ",
+)
+FOLLOWUP_PATTERN = re.compile(
+    r"("
+    r"why\s+(?:was|is)\s+the\s+answer|"
+    r"what\s+does\s+that\s+option\s+refer\s+to|"
+    r"compared\s+with\s+the\s+(?:previous\s+question|one\s+you\s+generated\s+before)|"
+    r"答案是\s*[A-D]|"
+    r"为什么答案是|"
+    r"怎么得出的|"
+    r"再解释一下|"
+    r"详细讲讲|"
+    r"指的是什么|"
+    r"有什么区别"
+    r")",
+    flags=re.IGNORECASE,
+)
+GENERATION_PATTERN = re.compile(
+    r"("
+    r"生成|出题|出一题|出一道|出几道|来一题|来一道|给我一道|帮我出|"
+    r"练习题|压轴题|阅读题|选择题|完形填空|材料分析题|"
+    r"generate\s+.*(?:question|questions|problem|problems|exercise)|"
+    r"create\s+.*(?:question|questions|problem|problems|exercise)|"
+    r"give\s+me\s+.*(?:question|questions|problem|problems|exercise)"
+    r")",
+    flags=re.IGNORECASE,
+)
+BINARY_PREFIX_PATTERN = re.compile(
+    r"^\s*(?:"
+    r"is|are|am|was|were|do|does|did|can|could|will|would|should|"
+    r"has|have|had|may|might|must|"
+    r"是否|是不是|能否|可否"
+    r")\b",
+    flags=re.IGNORECASE,
+)
+BINARY_INLINE_PATTERN = re.compile(
+    r"(?:^|[,;:]\s*)(?:for\s+.+,\s*)?"
+    r"(?:is|are|was|were|do|does|did|can|could|will|would|should|has|have|had|may|might|must)\b",
+    flags=re.IGNORECASE,
+)
+CHOICE_MARKER_PATTERN = re.compile(r"(?<![a-z0-9])(?:[a-h]|[0-9]+)\s*[\.\)]\s*", flags=re.IGNORECASE)
+REASONING_ACTION_PATTERN = re.compile(
+    r"\b(solve|convert|calculate|compute|find|determine|identify|compare|read)\b",
+    flags=re.IGNORECASE,
+)
 
 SYSTEM_PROMPT = """
 你是教育路由分类器。请根据用户当前输入与历史对话，返回一个JSON对象。
@@ -261,11 +319,11 @@ def _classify_question_type_by_rules(text: str) -> QuestionType:
     if not value:
         return "unknown"
 
-    # yes/no interrogatives (e.g., "Does the Earth orbit the Sun?")
-    if ("?" in value or "？" in value) and re.match(
-        r"^\s*(is|are|am|was|were|do|does|did|can|could|will|would|should|has|have|had|may|might|must)\b",
-        lowered,
-    ):
+    if BINARY_PREFIX_PATTERN.search(value):
+        return "binary"
+    if ("?" in value or "？" in value) and BINARY_INLINE_PATTERN.search(lowered):
+        return "binary"
+    if value.endswith(("吗", "吗？", "吗?", "么", "么？", "么?", "吧", "吧？", "吧?", "对吗", "对吗？", "对吗?", "是否")):
         return "binary"
 
     # yes/no variants with numeric options (e.g., "0.no 1.yes")
@@ -284,13 +342,20 @@ def _classify_question_type_by_rules(text: str) -> QuestionType:
         and comma_count >= 2
     ):
         return "multiple_choice"
+    if len(CHOICE_MARKER_PATTERN.findall(value)) >= 2:
+        return "multiple_choice"
 
-    if re.search(r"(a[\.\)]\s*.+b[\.\)]\s*.+c[\.\)]\s*.+d[\.\)]|choices?:|options?:|选项|哪一项)", lowered):
+    if re.search(
+        r"(a[\.\)]\s*.+b[\.\)]\s*.+c[\.\)]\s*.+d[\.\)]|choices?:|options?:|选项|哪一项|(?:^|\s)[0-3]\.\s*.+(?:^|\s)[1-4]\.\s*.+)",
+        lowered,
+    ):
         return "multiple_choice"
     if re.search(r"(true\s*or\s*false|判断正误|对错|true/false)", lowered):
         return "binary"
-    if re.search(r"(yes\s*or\s*no|是或否|是否|对不对)", lowered):
+    if re.search(r"(yes\s*or\s*no|是或否|是否|对不对|is\s+this\s|is\s+\w+\s*=)", lowered):
         return "binary"
+    if REASONING_ACTION_PATTERN.search(lowered) or any(token in value for token in ("解方程", "计算", "求", "换算", "推理")):
+        return "reasoning_reading"
     if "?" in lowered or "？" in lowered:
         return "reasoning_reading"
     return "other"
@@ -324,14 +389,11 @@ def _classify_intent_by_rules(text: str, has_history: bool) -> IntentType:
     if any(_contains_hint_token(value, lowered, token) for token in CHAT_TOKENS):
         return "other"
 
-    if re.search(r"(生成题|出题|来一道题|来几道题|generate.*question|create.*question)", lowered):
+    if has_history and _looks_like_followup_request(value):
+        return "follow_up_with_coreference"
+
+    if GENERATION_PATTERN.search(value):
         return "generate_question_rag"
-
-    if has_history and _has_explicit_coreference(value):
-        return "follow_up_with_coreference"
-
-    if has_history and _looks_like_followup_explain(value):
-        return "follow_up_with_coreference"
 
     return "solve_question_rag"
 
@@ -352,6 +414,20 @@ def _looks_like_followup_explain(text: str) -> bool:
     return any(_contains_hint_token(value, lowered, token) for token in FOLLOWUP_HINT_TOKENS)
 
 
+def _looks_like_followup_request(text: str) -> bool:
+    value = (text or "").strip()
+    lowered = value.lower()
+    if not value:
+        return False
+    if _has_explicit_coreference(value):
+        return True
+    if _looks_like_followup_explain(value):
+        return True
+    if any(_contains_hint_token(value, lowered, token) for token in FOLLOWUP_REFERENCE_TOKENS):
+        return True
+    return bool(FOLLOWUP_PATTERN.search(value))
+
+
 def _contains_hint_token(raw_text: str, lowered_text: str, token: str) -> bool:
     token_value = (token or "").strip()
     if not token_value:
@@ -359,6 +435,25 @@ def _contains_hint_token(raw_text: str, lowered_text: str, token: str) -> bool:
     if token_value.isascii():
         return bool(re.search(rf"\b{re.escape(token_value.lower())}\b", lowered_text))
     return token_value in raw_text
+
+
+def _should_use_rules_fast_path(request: RouteRequest, has_history: bool) -> bool:
+    """Skip LLM routing for clear deterministic objective questions."""
+    question = str(request.user_question or "").strip()
+    if not question:
+        return True
+    if _looks_like_chat(question):
+        return True
+    if has_history and _looks_like_followup_request(question):
+        return True
+    if GENERATION_PATTERN.search(question):
+        return True
+
+    qtype = _classify_question_type_by_rules(question)
+    intent = _classify_intent_by_rules(question, has_history)
+    if qtype in {"multiple_choice", "binary", "reasoning_reading"} and intent == "solve_question_rag":
+        return True
+    return False
 
 
 class RouteDecisionEngine:
@@ -484,13 +579,20 @@ class RouteDecisionEngine:
         has_history = bool(request.last_user_question or request.last_assistant_answer or request.recent_rounds)
         llm_error = ""
         llm_result: _RouteResult | None = None
-        try:
-            llm_result = self._route_by_llm(request)
-        except Exception as exc:  # noqa: BLE001
-            llm_error = str(exc)
+        force_rules = (
+            self.route_client.mode == "stub"
+            or not bool(getattr(self.route_client, "is_model_ready", lambda: True)())
+        )
+        if not force_rules:
+            try:
+                llm_result = self._route_by_llm(request)
+            except Exception as exc:  # noqa: BLE001
+                llm_error = str(exc)
 
         result = llm_result or self._route_by_rules(request)
         reason = result.reason
+        if force_rules:
+            reason = f"{reason};route_fast_path=rules"
 
         if _looks_like_chat(request.user_question):
             result.intent = "other"
@@ -503,6 +605,18 @@ class RouteDecisionEngine:
             reason = f"{reason};intent_override=chat_other"
 
         explicit_coref = _has_explicit_coreference(request.user_question)
+        if (
+            not has_history
+            and (explicit_coref or _looks_like_followup_explain(request.user_question))
+            and result.intent in {"solve_question_rag", "other"}
+        ):
+            result.intent = "follow_up_with_coreference"
+            result.needs_context_resolution = True
+            result.confidence = max(result.confidence, 0.7)
+            result.margin = max(result.margin, 0.12)
+            result.score_breakdown = _default_score_breakdown("follow_up_with_coreference", result.confidence)
+            reason = f"{reason};intent_override=followup_without_history_probe"
+
         if (
             has_history
             and explicit_coref
@@ -521,6 +635,7 @@ class RouteDecisionEngine:
             and has_history
             and not explicit_coref
             and _looks_like_standalone_question(request.user_question)
+            and not _looks_like_followup_request(request.user_question)
         ):
             result.intent = "solve_question_rag"
             result.needs_context_resolution = False
@@ -528,6 +643,11 @@ class RouteDecisionEngine:
             result.margin = max(result.margin, 0.12)
             result.score_breakdown = _default_score_breakdown("solve_question_rag", result.confidence)
             reason = f"{reason};intent_override=standalone_question_guard"
+
+        if result.intent in {"follow_up_with_coreference", "generate_question_rag"}:
+            result.question_type = "other"
+        elif result.question_type == "unknown":
+            result.question_type = "reasoning_reading"
 
         if llm_result is None:
             if llm_error:

@@ -196,7 +196,12 @@ def _timing_summary(state: dict[str, Any], *, fallback_turn_elapsed_ms: float) -
         "time_to_final_response_ms": milestones.get("time_to_final_response_ms"),
         "total_turn_elapsed_ms": milestones.get("total_turn_elapsed_ms"),
         "route_elapsed_ms": node_elapsed.get("RouteJudgment"),
-        "retrieval_elapsed_ms": node_elapsed.get("Retrieval"),
+        "retrieval_elapsed_ms": (
+            state.get("retrieval", {}).get("retrieval_elapsed_ms")
+            if isinstance(state.get("retrieval"), dict)
+            else None
+        ),
+        "retrieval_node_elapsed_ms": node_elapsed.get("Retrieval"),
         "answer_generation_elapsed_ms": answer_elapsed,
         "node_elapsed_ms": node_elapsed,
         "milestones_ms": milestones,
@@ -302,7 +307,8 @@ def main() -> None:
             },
             "rewrite": rewrite_result,
             "retrieval": {
-                "elapsed_ms": retrieval.get("elapsed_ms", None),
+                "elapsed_ms": retrieval.get("retrieval_elapsed_ms", retrieval.get("elapsed_ms", None)),
+                "node_elapsed_ms": retrieval.get("node_elapsed_ms", latency.get("retrieval_node_elapsed_ms")),
                 "policy": retrieval.get("policy", {}),
                 "hits_count": len(retrieval.get("hits", []) or []),
                 "hits": retrieval.get("hits", []),

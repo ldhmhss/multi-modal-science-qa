@@ -591,12 +591,17 @@ def _to_eval_row(record: NormalizedQARecord, *, question_type: str, row_prefix: 
         "gold_question_type": question_type,
         "gold_intent": "solve_question_rag",
         "answer_text": _clean_text(record.answer_text),
+        "answer": _clean_text(record.answer_text),
         "context": str(record.context or ""),
         "source_dataset": record.source_dataset,
         "source_split": record.source_split,
         "record_id": record.record_id,
         "raw_id": record.raw_id,
         "task": record.task,
+        "grade": str(record.grade or ""),
+        "subject": str(record.subject or ""),
+        "topic": str(record.topic or ""),
+        "category": str(record.category or ""),
     }
 
 
@@ -638,11 +643,17 @@ def get_real_question_type_bank() -> dict[str, list[dict[str, Any]]]:
         for idx, record in enumerate(mc_records, start=1)
         if _clean_text(record.question)
     ]
-    binary_rows = [
+    binary_tf_rows = [
         _to_eval_row(record, question_type="binary", row_prefix="binary_real", index=idx)
-        for idx, record in enumerate(tf_records + yn_records, start=1)
+        for idx, record in enumerate(tf_records, start=1)
         if _clean_text(record.question)
     ]
+    binary_yn_rows = [
+        _to_eval_row(record, question_type="binary", row_prefix="binary_real_yn", index=idx)
+        for idx, record in enumerate(yn_records, start=1)
+        if _clean_text(record.question)
+    ]
+    binary_rows = _interleave_by_type({"tf": binary_tf_rows, "yn": binary_yn_rows})
     reasoning_rows = [
         _to_eval_row(record, question_type="reasoning_reading", row_prefix="reason_real", index=idx)
         for idx, record in enumerate(rag_records, start=1)

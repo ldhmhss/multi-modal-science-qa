@@ -1,0 +1,111 @@
+{{- $full := include "rag-qa.fullname" . -}}
+{{- $dataClaim := .Values.dataPersistence.ragData.existingClaim | default (printf "%s-rag-data" $full) -}}
+{{- $logClaim := .Values.dataPersistence.logs.existingClaim | default (printf "%s-rag-logs" $full) -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $full }}-rag-api
+  labels:
+    {{- include "rag-qa.labels" . | nindent 4 }}
+    app.kubernetes.io/component: rag-api
+spec:
+  type: {{ .Values.ragApi.service.type }}
+  selector:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: rag-api
+  ports:
+    - name: http
+      port: {{ .Values.ragApi.service.port }}
+      targetPort: {{ .Values.ragApi.service.targetPort }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $full }}-rag-api
+  labels:
+    {{- include "rag-qa.labels" . | nindent 4 }}
+    app.kubernetes.io/component: rag-api
+spec:
+  replicas: {{ .Values.ragApi.replicaCount }}
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: rag-api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: rag-api
+    spec:
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        {{- toYaml .Values.ragApi.podSecurityContext | nindent 8 }}
+      {{- if .Values.ragApi.topologySpread.enabled }}
+      topologySpreadConstraints:
+        - maxSkew: {{ .Values.ragApi.topologySpread.maxSkew }}
+          topologyKey: {{ .Values.ragApi.topologySpread.topologyKey }}
+          whenUnsatisfiable: {{ .Values.ragApi.topologySpread.whenUnsatisfiable }}
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: rag-api
+      {{- end }}
+      containers:
+        - name: rag-api
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - containerPort: {{ .Values.ragApi.service.targetPort }}
+              name: http
+          envFrom:
+            - configMapRef:
+                name: {{ $full }}-config
+            - secretRef:
+                name: {{ $full }}-secret
+          startupProbe:
+            httpGet:
+              path: {{ .Values.ragApi.probes.startup.path }}
+              port: http
+            failureThreshold: {{ .Values.ragApi.probes.startup.failureThreshold }}
+            periodSeconds: {{ .Values.ragApi.probes.startup.periodSeconds }}
+            timeoutSeconds: {{ .Values.ragApi.probes.startup.timeoutSeconds }}
+          livenessProbe:
+            httpGet:
+              path: {{ .Values.ragApi.probes.liveness.path }}
+              port: http
+            initialDelaySeconds: {{ .Values.ragApi.probes.liveness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.ragApi.probes.liveness.periodSeconds }}
+            timeoutSeconds: {{ .Values.ragApi.probes.liveness.timeoutSeconds }}
+            failureThreshold: {{ .Values.ragApi.probes.liveness.failureThreshold }}
+          readinessProbe:
+            httpGet:
+              path: {{ .Values.ragApi.probes.readiness.path }}
+              port: http
+            initialDelaySeconds: {{ .Values.ragApi.probes.readiness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.ragApi.probes.readiness.periodSeconds }}
+            timeoutSeconds: {{ .Values.ragApi.probes.readiness.timeoutSeconds }}
+            failureThreshold: {{ .Values.ragApi.probes.readiness.failureThreshold }}
+          resources:
+            {{- toYaml .Values.ragApi.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.ragApi.securityContext | nindent 12 }}
+          volumeMounts:
+            - name: rag-data
+              mountPath: /app/data
+              readOnly: true
+            - name: rag-logs
+              mountPath: /app/logs
+      volumes:
+        - name: rag-data
+          persistentVolumeClaim:
+            claimName: {{ $dataClaim }}
+        - name: rag-logs
+          persistentVolumeClaim:
+            claimName: {{ $logClaim }}
+

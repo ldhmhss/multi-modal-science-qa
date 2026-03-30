@@ -53,10 +53,7 @@ class Retriever:
             prefer_hierarchical = use_hierarchical if use_hierarchical is not None else True
             if prefer_hierarchical:
                 candidate = hierarchical_indexer or HierarchicalChromaIndexer()
-                if use_hierarchical is True or self._has_hierarchical_data(candidate):
-                    self.hierarchical_indexer = candidate
-                else:
-                    self.client = ChromaVectorClient()
+                self.hierarchical_indexer = candidate
             else:
                 self.client = ChromaVectorClient()
 
@@ -440,21 +437,23 @@ class Retriever:
         parent_filter: dict[str, Any] | None,
         index_sequence: list[str],
         question_type: str,
-    ) -> list[dict[str, Any]]:
+    ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
         if self.hierarchical_indexer is None or top_k <= 0:
-            return []
+            return [], {"vector_query_elapsed_ms": 0.0}
 
         normalized_qtype = self._normalize_question_type(question_type)
         query_top_k = max(top_k, 60) if normalized_qtype == "reasoning_reading" else top_k
         merged: dict[str, dict[str, Any]] = {}
+        vector_query_elapsed_ms = 0.0
         for variant in query_variants:
-            rows = self._query_hierarchical(
+            rows, profile = self._query_hierarchical(
                 query=variant,
                 top_k=query_top_k,
                 threshold=threshold,
                 parent_filter=parent_filter or {},
                 index_sequence=index_sequence,
             )
+            vector_query_elapsed_ms += float(profile.get("vector_query_elapsed_ms", 0.0) or 0.0)
             for row in rows:
                 parent_id = str(row.get("parent_id", ""))
                 if not parent_id:
@@ -467,7 +466,7 @@ class Retriever:
 
         hits = list(merged.values())
         hits = self._rerank_hits(hits=hits, query_variants=query_variants, question_type=question_type)
-        return hits[:top_k]
+        return hits[:top_k], {"vector_query_elapsed_ms": round(vector_query_elapsed_ms, 3)}
 
     def _query_hierarchical(
         self,
@@ -477,20 +476,23 @@ class Retriever:
         threshold: float,
         parent_filter: dict[str, Any],
         index_sequence: list[str],
-    ) -> list[dict[str, Any]]:
+    ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
         if self.hierarchical_indexer is None:
-            return []
+            return [], {"vector_query_elapsed_ms": 0.0}
 
         per_index_k = max(top_k * 12, 96)
         merged_by_parent: dict[str, dict[str, Any]] = {}
+        vector_query_elapsed_ms = 0.0
 
         for index_name in index_sequence:
-            rows = self.hierarchical_indexer.query_children_then_merge_parent(
+            query_result = self.hierarchical_indexer.query_children_then_merge_parent(
                 query_text=query,
                 index_name=index_name,
                 top_k=per_index_k,
                 parent_filter=parent_filter,
             )
+            rows = list(query_result.get("rows", []) or [])
+            vector_query_elapsed_ms += float(query_result.get("vector_query_elapsed_ms", 0.0) or 0.0)
             for row in rows:
                 score = float(row.get("score", 0.0))
                 if score < threshold:
@@ -525,7 +527,88 @@ class Retriever:
 
         hits = list(merged_by_parent.values())
         hits.sort(key=lambda item: (-float(item.get("score", 0.0)), float(item.get("distance", 0.0))))
-        return hits
+        return hits, {"vector_query_elapsed_ms": round(vector_query_elapsed_ms, 3)}
+
+    def _retrieve_with_profile(
+        self,
+        *,
+        query: str,
+        top_k: int = 5,
+        threshold: float = 0.5,
+        metadata_filter: dict[str, Any] | None = None,
+        intent: str = "",
+        need_type: str = "",
+        question_type: str = "",
+        rewritten_question: str = "",
+        context_data: dict[str, Any] | None = None,
+        task: str = "",
+    ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        normalized_qtype = self._normalize_question_type(question_type)
+        compact_task = self._compact_task_name(task)
+        normalized_task = self._normalize_task_name(compact_task)
+        dynamic_filter = build_metadata_filter(
+            intent=intent,
+            need_type=need_type,
+            user_question=query,
+            rewritten_question=rewritten_question,
+            context_data=context_data,
+        )
+        final_filter = metadata_filter or dynamic_filter or None
+        if compact_task:
+            final_filter = self._build_task_filter(metadata_filter=final_filter, task=compact_task)
+        else:
+            final_filter = self._merge_binary_task_filter(final_filter, normalized_qtype)
+            final_filter = self._merge_reasoning_task_filter(final_filter, normalized_qtype)
+        index_sequence = self._select_index_sequence(
+            intent=intent,
+            need_type=need_type,
+            question_type=normalized_qtype,
+            task=normalized_task,
+        )
+        query_variants = self._build_query_variants(query=query, question_type=normalized_qtype)
+
+        key = self._make_cache_key(
+            query="||".join(query_variants),
+            top_k=top_k,
+            threshold=threshold,
+            intent=intent,
+            need_type=need_type,
+            question_type=normalized_qtype,
+            task=compact_task,
+            index_sequence=index_sequence,
+            metadata_filter=final_filter,
+        )
+        cached = self._cache_get(key)
+        if cached is not None:
+            return cached, {"vector_query_elapsed_ms": 0.0, "cache_hit": True}
+
+        if self.hierarchical_indexer is not None:
+            result, profile = self._retrieve_hierarchical(
+                query_variants=query_variants,
+                top_k=top_k,
+                threshold=threshold,
+                parent_filter=final_filter,
+                index_sequence=index_sequence,
+                question_type=normalized_qtype,
+            )
+        else:
+            legacy_started = time.perf_counter()
+            result = self._retrieve_legacy(
+                query=query,
+                top_k=top_k,
+                threshold=threshold,
+                metadata_filter=final_filter,
+            )
+            profile = {
+                "vector_query_elapsed_ms": round((time.perf_counter() - legacy_started) * 1000.0, 3),
+                "cache_hit": False,
+            }
+            result = self._rerank_hits(hits=result, query_variants=query_variants, question_type=normalized_qtype)
+            result = result[:top_k]
+
+        self._cache_set(key, result)
+        profile["cache_hit"] = bool(profile.get("cache_hit", False))
+        return result, profile
 
     def _retrieve_legacy(
         self,
@@ -672,65 +755,18 @@ class Retriever:
         context_data: dict[str, Any] | None = None,
         task: str = "",
     ) -> list[dict[str, Any]]:
-        normalized_qtype = self._normalize_question_type(question_type)
-        compact_task = self._compact_task_name(task)
-        normalized_task = self._normalize_task_name(compact_task)
-        dynamic_filter = build_metadata_filter(
-            intent=intent,
-            need_type=need_type,
-            user_question=query,
-            rewritten_question=rewritten_question,
-            context_data=context_data,
-        )
-        final_filter = metadata_filter or dynamic_filter or None
-        if compact_task:
-            final_filter = self._build_task_filter(metadata_filter=final_filter, task=compact_task)
-        else:
-            final_filter = self._merge_binary_task_filter(final_filter, normalized_qtype)
-            final_filter = self._merge_reasoning_task_filter(final_filter, normalized_qtype)
-        index_sequence = self._select_index_sequence(
-            intent=intent,
-            need_type=need_type,
-            question_type=normalized_qtype,
-            task=normalized_task,
-        )
-        query_variants = self._build_query_variants(query=query, question_type=normalized_qtype)
-
-        key = self._make_cache_key(
-            query="||".join(query_variants),
+        result, _ = self._retrieve_with_profile(
+            query=query,
             top_k=top_k,
             threshold=threshold,
+            metadata_filter=metadata_filter,
             intent=intent,
             need_type=need_type,
-            question_type=normalized_qtype,
-            task=compact_task,
-            index_sequence=index_sequence,
-            metadata_filter=final_filter,
+            question_type=question_type,
+            rewritten_question=rewritten_question,
+            context_data=context_data,
+            task=task,
         )
-        cached = self._cache_get(key)
-        if cached is not None:
-            return cached
-
-        if self.hierarchical_indexer is not None:
-            result = self._retrieve_hierarchical(
-                query_variants=query_variants,
-                top_k=top_k,
-                threshold=threshold,
-                parent_filter=final_filter,
-                index_sequence=index_sequence,
-                question_type=normalized_qtype,
-            )
-        else:
-            result = self._retrieve_legacy(
-                query=query,
-                top_k=top_k,
-                threshold=threshold,
-                metadata_filter=final_filter,
-            )
-            result = self._rerank_hits(hits=result, query_variants=query_variants, question_type=normalized_qtype)
-            result = result[:top_k]
-
-        self._cache_set(key, result)
         return result
 
     def retrieve_with_policy(
@@ -755,7 +791,7 @@ class Retriever:
                 "need3": "follow_up_with_coreference",
                 "need4": "generate_question_rag",
             }.get((need_type or "").strip().lower(), "other")
-        hits = self.retrieve(
+        hits, retrieval_profile = self._retrieve_with_profile(
             query=query,
             top_k=top_k,
             threshold=threshold,
@@ -805,4 +841,5 @@ class Retriever:
             "hits": hits,
             "policy": policy,
             "cache": self.get_cache_stats(),
+            "retrieval_profile": retrieval_profile,
         }

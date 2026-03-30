@@ -5,6 +5,9 @@ import re
 from src.schemas import QuestionType, RouteRequest
 
 
+CHOICE_MARKER_PATTERN = re.compile(r"(?<![a-z0-9])(?:[a-h]|[0-9]+)\s*[\.\)]\s*", flags=re.IGNORECASE)
+
+
 def infer_question_type(request: RouteRequest, intent: str = "") -> QuestionType:
     text = (request.user_question or "").strip()
     lowered = text.lower()
@@ -21,6 +24,8 @@ def infer_question_type(request: RouteRequest, intent: str = "") -> QuestionType
         and ("?" in text or "？" in text)
         and comma_count >= 2
     ):
+        return "multiple_choice"
+    if len(CHOICE_MARKER_PATTERN.findall(text)) >= 2:
         return "multiple_choice"
     if re.search(r"(a[\.\)]\s*.+b[\.\)]\s*.+c[\.\)]\s*.+d[\.\)]|choices?:|options?:|选项|哪一项)", lowered):
         return "multiple_choice"

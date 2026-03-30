@@ -3,6 +3,9 @@ from __future__ import annotations
 import tempfile
 from pathlib import Path
 
+import httpx
+
+from src.config import get_settings
 from src.context import ContextStore
 from src.graph import GraphNodes, GraphRunner
 from src.inference import LocalModelClient
@@ -48,6 +51,16 @@ class _StubRetriever:
         }
 
 
+class _FailingModelClient:
+    def __init__(self) -> None:
+        self.model_path = get_settings().model_path
+
+    def generate(self, *args, **kwargs):  # noqa: ANN002, ANN003
+        request = httpx.Request("POST", "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions")
+        response = httpx.Response(403, request=request)
+        raise httpx.HTTPStatusError("403 Forbidden", request=request, response=response)
+
+
 def _make_runner_with_stub_retriever(action: str) -> GraphRunner:
     temp_dir = Path(tempfile.mkdtemp())
     context_client = ChromaVectorClient(
@@ -91,9 +104,13 @@ def test_graph_flow_retrieval_fallback_path() -> None:
         session_id="s-graph-2",
         user_question="Which state is farthest north? A. West Virginia B. Louisiana",
     )
+    retrieval = result.get("retrieval", {})
     assert result["status"] == "completed"
-    assert "AgentFallback" in result.get("trace", [])
-    assert "Inference" not in result.get("trace", [])
+    assert isinstance(retrieval, dict)
+    assert retrieval.get("policy", {}).get("action") == "answer"
+    assert retrieval.get("policy", {}).get("override_reason") == "objective_question_direct_inference"
+    assert "Inference" in result.get("trace", [])
+    assert "AgentFallback" not in result.get("trace", [])
     _assert_latency_fields(result)
 
 
@@ -103,9 +120,44 @@ def test_graph_flow_reject_path() -> None:
         session_id="s-graph-3",
         user_question="Which state is farthest north? A. West Virginia B. Louisiana",
     )
+    retrieval = result.get("retrieval", {})
     assert result["status"] == "completed"
-    assert "Reject" in result.get("trace", [])
+    assert isinstance(retrieval, dict)
+    assert retrieval.get("policy", {}).get("action") == "answer"
+    assert retrieval.get("policy", {}).get("override_reason") == "objective_question_direct_inference"
+    assert "Inference" in result.get("trace", [])
+    assert "Reject" not in result.get("trace", [])
     assert result.get("final_response", "")
+    _assert_latency_fields(result)
+
+
+def test_graph_flow_inference_http_error_falls_back_to_retrieval_answer() -> None:
+    temp_dir = Path(tempfile.mkdtemp())
+    context_client = ChromaVectorClient(
+        persist_dir=str(temp_dir / "chroma"),
+        collection_name="graph_ctx_test_http_error",
+    )
+    context_client.reset_collection()
+    nodes = GraphNodes(
+        context_store=ContextStore(client=context_client),
+        retriever=_StubRetriever(action="answer"),  # type: ignore[arg-type]
+        model_service=ModelInferenceService(client=_FailingModelClient()),  # type: ignore[arg-type]
+    )
+    runner = GraphRunner(nodes=nodes)
+
+    result = runner.run_turn(
+        session_id="s-graph-http-fallback",
+        user_question="Which of these states is farthest north? A. West Virginia B. Louisiana",
+    )
+
+    inference = result.get("inference", {})
+    assert result["status"] == "completed"
+    assert "Exception" not in result.get("trace", [])
+    assert isinstance(inference, dict)
+    assert inference.get("code") == 200
+    assert inference.get("degraded") is True
+    assert "检索兜底" in str(inference.get("message", ""))
+    assert "sample question block" in str(result.get("final_response", ""))
     _assert_latency_fields(result)
 
 

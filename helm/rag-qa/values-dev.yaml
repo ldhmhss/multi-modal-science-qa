@@ -1,0 +1,32 @@
+ragApi:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: 200m
+      memory: 384Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
+autoscaling:
+  enabled: false
+
+pdb:
+  enabled: false
+
+ingress:
+  hosts:
+    - host: rag-qa-dev.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+
+config:
+  APP_ENV: dev
+  MODEL_INFERENCE_MODE: stub
+
+indexer:
+  job:
+    enabled: true
+    recreate: false
+

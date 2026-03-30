@@ -1,0 +1,74 @@
+- op: replace
+  path: /spec/template/spec/containers/0/image
+  value: science-qa-rag-platform:latest
+- op: replace
+  path: /spec/template/spec/containers/0/imagePullPolicy
+  value: IfNotPresent
+- op: replace
+  path: /spec/template/spec/containers/0/command
+  value:
+    - chroma
+    - run
+    - --host
+    - 0.0.0.0
+    - --port
+    - "8000"
+    - --path
+    - /chroma/chroma
+- op: replace
+  path: /spec/template/spec/containers/0/livenessProbe
+  value:
+    exec:
+      command:
+        - python
+        - -c
+        - |
+          import sys, urllib.request
+          probes = [
+              ("http://127.0.0.1:8000/api/v2/heartbeat", {200}),
+              ("http://127.0.0.1:8000/api/v1/heartbeat", {200, 410}),
+          ]
+          for url, ok_codes in probes:
+              try:
+                  status = urllib.request.urlopen(url, timeout=3).getcode()
+                  sys.exit(0 if status in ok_codes else 1)
+              except Exception:
+                  pass
+          sys.exit(1)
+    initialDelaySeconds: 10
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 5
+- op: replace
+  path: /spec/template/spec/containers/0/readinessProbe
+  value:
+    exec:
+      command:
+        - python
+        - -c
+        - |
+          import sys, urllib.request
+          probes = [
+              ("http://127.0.0.1:8000/api/v2/heartbeat", {200}),
+              ("http://127.0.0.1:8000/api/v1/heartbeat", {200, 410}),
+          ]
+          for url, ok_codes in probes:
+              try:
+                  status = urllib.request.urlopen(url, timeout=3).getcode()
+                  sys.exit(0 if status in ok_codes else 1)
+              except Exception:
+                  pass
+          sys.exit(1)
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 5
+- op: replace
+  path: /spec/template/spec/containers/0/resources
+  value:
+    requests:
+      cpu: 200m
+      memory: 384Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi

@@ -6,10 +6,10 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-import chromadb
 from chromadb.api.models.Collection import Collection
 
 from src.config import get_settings
+from src.retrieval.chroma_connection import create_chroma_client, normalize_chroma_mode
 
 TOKEN_PATTERN = re.compile(r"\w+|[^\w\s]", re.UNICODE)
 
@@ -62,13 +62,35 @@ class ChromaVectorClient:
         self.persist_dir = persist_dir or str(settings.chroma_persist_dir)
         self.collection_name = collection_name or settings.chroma_collection_main
         self.embedder = HashEmbedding(dimension=embedding_dimension)
-        self._client = chromadb.PersistentClient(path=self.persist_dir)
+        self.client_mode = normalize_chroma_mode(settings.chroma_client_mode)
+        self._client = create_chroma_client(
+            settings=settings,
+            persist_dir_override=self.persist_dir if self.client_mode == "local" else None,
+        )
         self._collection: Collection | None = None
+
+    def _refresh_collection(self) -> Collection:
+        self._collection = self._client.get_or_create_collection(name=self.collection_name)
+        return self._collection
+
+    @staticmethod
+    def _is_missing_collection_error(exc: Exception) -> bool:
+        message = str(exc).lower()
+        return "collection" in message and "does not exist" in message
+
+    def _run_with_collection_retry(self, fn):
+        try:
+            return fn()
+        except Exception as exc:
+            if not self._is_missing_collection_error(exc):
+                raise
+            self._refresh_collection()
+            return fn()
 
     @property
     def collection(self) -> Collection:
         if self._collection is None:
-            self._collection = self._client.get_or_create_collection(name=self.collection_name)
+            self._refresh_collection()
         return self._collection
 
     def reset_collection(self) -> None:
@@ -88,11 +110,13 @@ class ChromaVectorClient:
         if not ids:
             return
         embeddings = self.embedder.embed_texts(texts)
-        self.collection.upsert(
-            ids=ids,
-            documents=texts,
-            metadatas=metadatas,
-            embeddings=embeddings,
+        self._run_with_collection_retry(
+            lambda: self.collection.upsert(
+                ids=ids,
+                documents=texts,
+                metadatas=metadatas,
+                embeddings=embeddings,
+            )
         )
 
     def query(
@@ -106,11 +130,13 @@ class ChromaVectorClient:
             return []
 
         query_embedding = self.embedder.embed_one(query_text)
-        result = self.collection.query(
-            query_embeddings=[query_embedding],
-            n_results=top_k,
-            where=self._normalize_where(metadata_filter),
-            include=["documents", "metadatas", "distances"],
+        result = self._run_with_collection_retry(
+            lambda: self.collection.query(
+                query_embeddings=[query_embedding],
+                n_results=top_k,
+                where=self._normalize_where(metadata_filter),
+                include=["documents", "metadatas", "distances"],
+            )
         )
 
         ids = result.get("ids", [[]])[0]
@@ -137,10 +163,12 @@ class ChromaVectorClient:
 
     def delete(self, ids: list[str] | None = None, metadata_filter: dict[str, Any] | None = None) -> None:
         if ids:
-            self.collection.delete(ids=ids)
+            self._run_with_collection_retry(lambda: self.collection.delete(ids=ids))
             return
         if metadata_filter:
-            self.collection.delete(where=self._normalize_where(metadata_filter))
+            self._run_with_collection_retry(
+                lambda: self.collection.delete(where=self._normalize_where(metadata_filter))
+            )
 
     def get(
         self,
@@ -149,11 +177,13 @@ class ChromaVectorClient:
         limit: int | None = None,
     ) -> list[dict[str, Any]]:
         include = ["documents", "metadatas"]
-        result = self.collection.get(
-            ids=ids,
-            where=self._normalize_where(metadata_filter),
-            include=include,
-            limit=limit,
+        result = self._run_with_collection_retry(
+            lambda: self.collection.get(
+                ids=ids,
+                where=self._normalize_where(metadata_filter),
+                include=include,
+                limit=limit,
+            )
         )
         out: list[dict[str, Any]] = []
         for chunk_id, doc, meta in zip(
@@ -171,7 +201,18 @@ class ChromaVectorClient:
         return out
 
     def count(self) -> int:
-        return int(self.collection.count())
+        return int(self._run_with_collection_retry(lambda: self.collection.count()))
+
+    def backend_ready(self) -> bool:
+        heartbeat = getattr(self._client, "heartbeat", None)
+        try:
+            if callable(heartbeat):
+                heartbeat()
+                return True
+            _ = self.count()
+            return True
+        except Exception:
+            return False
 
     @staticmethod
     def _normalize_where(metadata_filter: dict[str, Any] | None) -> dict[str, Any] | None:

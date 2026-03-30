@@ -1,0 +1,187 @@
+nameOverride: ""
+fullnameOverride: ""
+
+image:
+  repository: ghcr.io/ldhmhss/science-qa-rag-platform
+  tag: latest
+  pullPolicy: IfNotPresent
+
+vectorStore:
+  image:
+    repository: chromadb/chroma
+    tag: "0.5.5"
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 2Gi
+  persistence:
+    enabled: true
+    size: 20Gi
+    storageClassName: ""
+    existingClaim: ""
+
+ragApi:
+  replicaCount: 2
+  service:
+    type: ClusterIP
+    port: 80
+    targetPort: 8000
+  resources:
+    requests:
+      cpu: 300m
+      memory: 512Mi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+  podSecurityContext:
+    fsGroup: 10001
+  securityContext:
+    runAsUser: 10001
+    runAsGroup: 10001
+    runAsNonRoot: true
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: false
+    capabilities:
+      drop:
+        - ALL
+  topologySpread:
+    enabled: true
+    maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: ScheduleAnyway
+  probes:
+    startup:
+      path: /health
+      failureThreshold: 30
+      periodSeconds: 5
+      timeoutSeconds: 3
+    liveness:
+      path: /live
+      initialDelaySeconds: 20
+      periodSeconds: 20
+      timeoutSeconds: 3
+      failureThreshold: 5
+    readiness:
+      path: /ready
+      initialDelaySeconds: 10
+      periodSeconds: 10
+      timeoutSeconds: 3
+      failureThreshold: 5
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 8
+  targetCPUUtilizationPercentage: 65
+  targetMemoryUtilizationPercentage: 75
+
+pdb:
+  enabled: true
+  minAvailable: 1
+
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "120"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "120"
+  hosts:
+    - host: rag-qa.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+
+metrics:
+  enabled: true
+  path: /metrics
+  serviceMonitor:
+    enabled: true
+    interval: 15s
+    labels:
+      release: kube-prometheus-stack
+
+config:
+  APP_NAME: science-qa-rag-platform
+  APP_ENV: prod
+  APP_HOST: 0.0.0.0
+  APP_PORT: "8000"
+  LOG_LEVEL: INFO
+  LOG_FILE_ENABLED: "false"
+  METRICS_ENABLED: "true"
+  METRICS_PATH: /metrics
+  CHROMA_CLIENT_MODE: http
+  CHROMA_HTTP_HOST: "{{ include \"rag-qa.fullname\" . }}-vector-store"
+  CHROMA_HTTP_PORT: "8000"
+  CHROMA_HTTP_SSL: "false"
+  CHROMA_HTTP_TENANT: default_tenant
+  CHROMA_HTTP_DATABASE: default_database
+  CHROMA_COLLECTION_MAIN: science_qa_main
+  CHROMA_COLLECTION_CONTEXT: session_context
+  RETRIEVAL_TOP_K: "5"
+  RETRIEVAL_THRESHOLD: "0.5"
+  RETRIEVAL_FUZZY_LOW: "0.4"
+  RETRIEVAL_FUZZY_HIGH: "0.65"
+  RETRIEVAL_CACHE_ENABLED: "true"
+  RETRIEVAL_CACHE_TTL_SECONDS: "30"
+  RETRIEVAL_CACHE_MAX_SIZE: "1024"
+  ROUTE_TIMEOUT_MS: "8000"
+  ROUTE_MIN_CONFIDENCE: "0.35"
+  ROUTE_MIN_MARGIN: "0.08"
+  REWRITE_TIMEOUT_MS: "12000"
+  MAX_MODEL_OUTPUT_TOKENS: "1024"
+  MODEL_TEMPERATURE: "0.3"
+  MODEL_INFERENCE_MODE: local_only
+  MODEL_API_BASE_URL: https://dashscope.aliyuncs.com/compatible-mode/v1
+  MODEL_API_NAME: qwen-turbo
+  MODEL_API_TIMEOUT_SECONDS: "60"
+  CONTEXT_MAX_ROUNDS: "50"
+  CONTEXT_KEEP_RECENT_ROUNDS: "20"
+  CONTEXT_EXPIRE_SECONDS: "3600"
+  EVALUATION_LOG_PATH: /app/logs/evaluation.log
+  SCIENCEQA_PROBLEMS_PATH: /app/data/finetune_data/ScienceQA-main/data/scienceqa/problems.json
+  SCIENCEQA_PID_SPLITS_PATH: /app/data/finetune_data/ScienceQA-main/data/scienceqa/pid_splits.json
+  RAGQA_DATA_DIR: /app/data/rag_data/RAG-Scientific-Question-Answering-main/Data
+
+secret:
+  MODEL_API_KEY: ""
+  CHROMA_HTTP_HEADERS_JSON: "{}"
+
+dataPersistence:
+  enabled: true
+  ragData:
+    size: 20Gi
+    storageClassName: ""
+    existingClaim: ""
+  logs:
+    size: 5Gi
+    storageClassName: ""
+    existingClaim: ""
+
+indexer:
+  job:
+    enabled: false
+    recreate: true
+    batchSize: 1024
+    verifyLimit: 2000
+    resources:
+      requests:
+        cpu: 500m
+        memory: 1Gi
+      limits:
+        cpu: "2"
+        memory: 4Gi
+  cron:
+    enabled: true
+    schedule: "0 3 * * *"
+    verifyLimit: 2000
+    resources:
+      requests:
+        cpu: 200m
+        memory: 256Mi
+      limits:
+        cpu: "1"
+        memory: 1Gi

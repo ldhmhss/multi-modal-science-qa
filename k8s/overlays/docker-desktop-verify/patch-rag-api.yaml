@@ -1,0 +1,49 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rag-api
+  namespace: rag-qa
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: rag-api
+          image: science-qa-rag-platform:latest
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/sh
+            - -lc
+            - |
+              python - <<'PY'
+              import sys
+              import time
+              import urllib.request
+
+              urls = (
+                  "http://vector-store:8000/api/v2/heartbeat",
+                  "http://vector-store:8000/api/v1/heartbeat",
+              )
+              deadline = time.time() + 180
+              ok = False
+              while time.time() < deadline and not ok:
+                  for url in urls:
+                      try:
+                          code = urllib.request.urlopen(url, timeout=3).getcode()
+                          if code in (200, 410):
+                              ok = True
+                              break
+                      except Exception:
+                          pass
+                  if not ok:
+                      time.sleep(2)
+              sys.exit(0 if ok else 1)
+              PY
+              exec python -m app.simple_server
+          resources:
+            requests:
+              cpu: 200m
+              memory: 384Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi

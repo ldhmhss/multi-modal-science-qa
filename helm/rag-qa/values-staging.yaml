@@ -1,0 +1,19 @@
+ragApi:
+  replicaCount: 2
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 4
+
+ingress:
+  hosts:
+    - host: rag-qa-staging.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+
+config:
+  APP_ENV: staging
+  MODEL_INFERENCE_MODE: local_only
+

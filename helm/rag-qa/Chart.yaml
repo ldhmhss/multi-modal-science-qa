@@ -1,0 +1,7 @@
+apiVersion: v2
+name: rag-qa
+description: LangGraph RAG QA service with split rag-api and vector-store workloads.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+

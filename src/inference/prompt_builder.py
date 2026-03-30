@@ -22,7 +22,8 @@ def build_solve_prompt(payload: dict[str, Any]) -> str:
             f"[RAG Retrieved Context]: {retrieved_context}",
             (
                 "[Task]: Answer the user question using retrieved context first. "
-                "If evidence is insufficient, state uncertainty explicitly and keep reasoning concise."
+                "If evidence is insufficient, state uncertainty explicitly and keep reasoning concise. "
+                "Return only the final answer plus a short explanation, and avoid unnecessary extra text."
             ),
         ]
     )
@@ -40,7 +41,7 @@ def build_followup_prompt(payload: dict[str, Any]) -> str:
             f"[RAG Retrieved Context]: {retrieved_context}",
             (
                 "[Task]: Use the rewritten question and reference turn to produce a coherent answer. "
-                "Make the final response self-contained."
+                "Make the final response self-contained and concise."
             ),
         ]
     )
@@ -56,7 +57,7 @@ def build_generate_prompt(payload: dict[str, Any]) -> str:
             f"[Retrieved Similar Questions]: {retrieved_questions}",
             (
                 "[Task]: Generate one high-quality scientific practice question with options (if appropriate), "
-                "standard answer, and short explanation."
+                "standard answer, and short explanation. Output only one question set and keep the explanation brief."
             ),
         ]
     )

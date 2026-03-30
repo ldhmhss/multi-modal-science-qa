@@ -1,0 +1,54 @@
+{{- if and .Values.vectorStore.persistence.enabled (not .Values.vectorStore.persistence.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "rag-qa.fullname" . }}-vector-store
+  labels:
+    {{- include "rag-qa.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: {{ .Values.vectorStore.persistence.size }}
+  {{- if .Values.vectorStore.persistence.storageClassName }}
+  storageClassName: {{ .Values.vectorStore.persistence.storageClassName | quote }}
+  {{- end }}
+{{- end }}
+{{- if and .Values.dataPersistence.enabled (not .Values.dataPersistence.ragData.existingClaim) }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "rag-qa.fullname" . }}-rag-data
+  labels:
+    {{- include "rag-qa.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: {{ .Values.dataPersistence.ragData.size }}
+  {{- if .Values.dataPersistence.ragData.storageClassName }}
+  storageClassName: {{ .Values.dataPersistence.ragData.storageClassName | quote }}
+  {{- end }}
+{{- end }}
+{{- if and .Values.dataPersistence.enabled (not .Values.dataPersistence.logs.existingClaim) }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "rag-qa.fullname" . }}-rag-logs
+  labels:
+    {{- include "rag-qa.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: {{ .Values.dataPersistence.logs.size }}
+  {{- if .Values.dataPersistence.logs.storageClassName }}
+  storageClassName: {{ .Values.dataPersistence.logs.storageClassName | quote }}
+  {{- end }}
+{{- end }}
+

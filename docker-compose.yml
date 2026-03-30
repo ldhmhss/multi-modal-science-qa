@@ -1,0 +1,52 @@
+services:
+  vector-store:
+    image: science-qa-rag-platform:latest
+    pull_policy: never
+    container_name: agent-vector-store
+    command: ["chroma", "run", "--host", "0.0.0.0", "--port", "8000", "--path", "/chroma/chroma"]
+    environment:
+      IS_PERSISTENT: "TRUE"
+      PERSIST_DIRECTORY: /chroma/chroma
+      ALLOW_RESET: "TRUE"
+      ANONYMIZED_TELEMETRY: "FALSE"
+    volumes:
+      - ./.chroma:/chroma/chroma
+    ports:
+      - "8001:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys, urllib.error, urllib.request; probes=[('http://127.0.0.1:8000/api/v2/heartbeat',{200}),('http://127.0.0.1:8000/api/v1/heartbeat',{200,410})];\nfor url,ok in probes:\n    try:\n        status=urllib.request.urlopen(url,timeout=3).getcode();\n        sys.exit(0 if status in ok else 1)\n    except Exception:\n        pass\nsys.exit(1)"]
+      interval: 12s
+      timeout: 4s
+      retries: 3
+      start_period: 2s
+    restart: unless-stopped
+
+  rag-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: science-qa-rag-platform:latest
+    pull_policy: never
+    container_name: science-qa-rag-platform
+    depends_on:
+      vector-store:
+        condition: service_started
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      CHROMA_CLIENT_MODE: http
+      CHROMA_HTTP_HOST: vector-store
+      CHROMA_HTTP_PORT: 8000
+      LOG_FILE_ENABLED: "false"
+      EVALUATION_LOG_PATH: logs/evaluation.log
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys, urllib.request; status=urllib.request.urlopen('http://127.0.0.1:8000/live', timeout=3).getcode(); sys.exit(0 if status == 200 else 1)"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 2s
+    volumes:
+      - ./logs:/app/logs
+    restart: unless-stopped

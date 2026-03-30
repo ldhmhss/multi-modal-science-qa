@@ -4,12 +4,6 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>评估中心</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;700&display=swap"
-      rel="stylesheet"
-    />
     <style>
       :root {
         --bg-a: #f2fff8;
@@ -33,7 +27,7 @@
       }
 
       body {
-        font-family: "Outfit", "Segoe UI", sans-serif;
+        font-family: "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", "Segoe UI", sans-serif;
         color: var(--ink);
         background:
           radial-gradient(circle at 10% 10%, rgba(0, 160, 156, 0.2), transparent 24%),
@@ -54,6 +48,14 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
+        gap: 10px;
+      }
+
+      .topbar-right {
+        display: flex;
+        align-items: flex-start;
+        justify-content: flex-end;
+        gap: 10px;
       }
 
       .title {
@@ -70,6 +72,8 @@
       .nav {
         display: flex;
         gap: 8px;
+        flex-wrap: wrap;
+        justify-content: flex-end;
       }
 
       .link {
@@ -80,6 +84,47 @@
         background: #eff9ff;
         padding: 6px 12px;
         font-size: 0.82rem;
+      }
+
+      .health-card {
+        min-width: 280px;
+        max-width: 340px;
+        border: 1px solid #c8dce8;
+        border-radius: 12px;
+        background: #f8fcff;
+        padding: 8px 10px;
+      }
+
+      .health-title {
+        margin: 0 0 4px;
+        font-size: 0.78rem;
+        color: #2f4e61;
+        font-weight: 700;
+      }
+
+      .health-line {
+        margin: 0;
+        font-size: 0.74rem;
+        color: #496272;
+        line-height: 1.35;
+      }
+
+      .health-line.ok {
+        color: #1c7b56;
+      }
+
+      .health-line.warn {
+        color: #8a5a14;
+      }
+
+      .health-line.fail {
+        color: #9b2436;
+      }
+
+      .health-time {
+        margin: 4px 0 0;
+        font-size: 0.72rem;
+        color: #6d8596;
       }
 
       .grid {
@@ -255,6 +300,23 @@
       }
 
       @media (max-width: 980px) {
+        .topbar {
+          flex-wrap: wrap;
+          gap: 12px;
+        }
+
+        .topbar-right {
+          width: 100%;
+          justify-content: space-between;
+          flex-wrap: wrap;
+        }
+
+        .health-card {
+          min-width: 220px;
+          max-width: none;
+          flex: 1 1 260px;
+        }
+
         .grid {
           grid-template-columns: 1fr;
         }
@@ -268,19 +330,28 @@
     <div class="wrap">
       <div class="topbar">
         <div>
-          <h1 class="title">路由 / RAG 评估</h1>
-          <p class="sub">所有评估都显示进度条与数据集数量，RAG 支持单独指定评估数据集数量</p>
+          <h1 class="title">路由 / RAG / 容器与编排评估</h1>
+          <p class="sub">支持路由、RAG 与基础设施评估，结果会持久化展示最近一次评估效果</p>
         </div>
-        <div class="nav">
-          <a class="link" href="/">聊天页</a>
-          <a class="link" href="/data">数据与示例</a>
+        <div class="topbar-right">
+          <div class="nav">
+            <a class="link" href="/">聊天页</a>
+            <a class="link" href="/data">数据与示例</a>
+          </div>
+          <div id="healthCard" class="health-card">
+            <p class="health-title">服务状态</p>
+            <p id="liveStatus" class="health-line">进程存活检查：检测中...</p>
+            <p id="healthStatus" class="health-line">健康信息总览：检测中...</p>
+            <p id="readyStatus" class="health-line">就绪检查：检测中...</p>
+            <p id="healthUpdatedAt" class="health-time">最近更新：--</p>
+          </div>
         </div>
       </div>
 
       <div class="grid">
         <section class="card">
           <h2 class="card-title">评估操作</h2>
-          <p class="note">仅保留路由评估和 RAG 评估。RAG 可设置数据集数量（留空默认全量）。</p>
+          <p class="note">支持路由评估、RAG评估和基础设施评估（容器层 / 编排层 / 端到端压测）。RAG 可设置数据集数量。</p>
           <div class="row">
             <label for="ragDatasetCountInput">RAG评估数据集数量（可选）</label>
             <input id="ragDatasetCountInput" type="number" min="1" placeholder="例如 600" />
@@ -291,20 +362,21 @@
             <div id="fixedQtypeOptions" class="qtype-options">
               <label class="check">
                 <input class="fixed-qtype" type="checkbox" value="multiple_choice" />
-                multiple_choice
+                选择题
               </label>
               <label class="check">
                 <input class="fixed-qtype" type="checkbox" value="binary" />
-                binary
+                是非题
               </label>
               <label class="check">
                 <input class="fixed-qtype" type="checkbox" value="reasoning_reading" />
-                reasoning_reading
+                推理题
               </label>
             </div>
           </div>
           <button id="runRouteBtn" class="btn" type="button">执行路由评估</button>
           <button id="runRagBtn" class="btn" type="button">执行RAG评估</button>
+          <button id="runInfraBtn" class="btn" type="button">执行基础设施评估</button>
           <button id="cancelEvalBtn" class="btn btn-cancel" type="button">取消当前评估</button>
         </section>
 
@@ -312,13 +384,19 @@
           <h2 class="card-title">评估结果</h2>
           <div class="progress-wrap">
             <div class="progress-head">
-              <span id="datasetCountText">数据集数量：-</span>
+              <span id="datasetCountText"></span>
               <span id="progressText">进度：0/0 (0%)</span>
             </div>
             <div id="progressStatus" class="progress-status">等待执行</div>
             <div class="progress-track">
               <div id="progressBar" class="progress-fill"></div>
             </div>
+          </div>
+          <div class="result" style="margin-top:8px; max-height: 26vh;">
+            <pre id="latestEvalText">最近一次评估：加载中...</pre>
+          </div>
+          <div class="result" style="margin-top:8px; max-height: 20vh;">
+            <pre id="latestEvalByTypeText">各类型最近一次评估：加载中...</pre>
           </div>
           <div id="metrics" class="metrics"></div>
           <div class="result">
@@ -332,6 +410,7 @@
       const EVAL_STORAGE_KEY = "liao_teacher_eval_state_v1";
       const CHAT_STORAGE_KEY = "liao_teacher_chat_state_v1";
       const SERVER_BOOT_STORAGE_KEY = "liao_teacher_server_boot_id_v1";
+      const HEALTH_REFRESH_INTERVAL_MS = 10000;
 
       const ragDatasetCountInputEl = document.getElementById("ragDatasetCountInput");
       const fixedQtypesEnabledEl = document.getElementById("fixedQtypesEnabled");
@@ -339,16 +418,69 @@
       const fixedQtypeEls = Array.from(document.querySelectorAll(".fixed-qtype"));
       const runRouteBtnEl = document.getElementById("runRouteBtn");
       const runRagBtnEl = document.getElementById("runRagBtn");
+      const runInfraBtnEl = document.getElementById("runInfraBtn");
       const cancelEvalBtnEl = document.getElementById("cancelEvalBtn");
       const metricsEl = document.getElementById("metrics");
       const resultTextEl = document.getElementById("resultText");
+      const latestEvalTextEl = document.getElementById("latestEvalText");
+      const latestEvalByTypeTextEl = document.getElementById("latestEvalByTypeText");
       const progressBarEl = document.getElementById("progressBar");
       const progressTextEl = document.getElementById("progressText");
       const datasetCountTextEl = document.getElementById("datasetCountText");
       const progressStatusEl = document.getElementById("progressStatus");
+      const liveStatusEl = document.getElementById("liveStatus");
+      const healthStatusEl = document.getElementById("healthStatus");
+      const readyStatusEl = document.getElementById("readyStatus");
+      const healthUpdatedAtEl = document.getElementById("healthUpdatedAt");
       const evalButtonBaseLabels = {
         route: "执行路由评估",
         rag: "执行RAG评估",
+        infra: "执行基础设施评估",
+      };
+      const evalTypeLabels = {
+        route: "路由评估",
+        rag: "RAG评估",
+        full: "全链路评估",
+        infra: "基础设施评估",
+      };
+      const metricLabelMap = {
+        question_type_accuracy: "题型准确率",
+        intent_accuracy: "意图准确率",
+        joint_accuracy: "联合准确率",
+        retrieval_hit_rate: "检索命中率",
+        policy_answerable_rate: "可回答率",
+        avg_max_score: "平均最高分",
+        top1_answer_match_rate: "Top1答案匹配率",
+        top3_answer_match_rate: "Top3答案匹配率",
+        retrieval_avg_ms: "平均检索耗时",
+        retrieval_p95_ms: "检索P95耗时",
+        routing_skipped: "已跳过路由",
+        route_intent_accuracy: "路由意图准确率",
+        pipeline_accuracy: "流程准确率",
+        rag_hit_rate: "RAG命中率",
+        final_success_rate: "最终成功率",
+        docker_ready: "容器就绪率",
+        docker_health_ok: "健康检查通过率",
+        docker_limited_ready: "限额容器就绪率",
+        docker_build_ms: "镜像构建耗时",
+        docker_startup_ms: "容器启动耗时",
+        docker_image_size_mb: "镜像大小",
+        docker_limited_chat_latency_ms: "限额容器对话延迟",
+        k8s_static_pass_rate: "编排清单静态通过率",
+        k8s_live_ready_rate: "编排在线就绪率",
+        k8s_hpa_count: "HPA数量",
+        k8s_pod_restart_total: "Pod重启次数",
+        k8s_pod_count: "Pod数量",
+        k8s_total_cpu_m: "Pod总CPU",
+        k8s_total_memory_mi: "Pod总内存",
+        k8s_service_ready: "K8s服务就绪率",
+        k8s_service_chat_ok: "K8s对话冒烟通过率",
+        k8s_service_ready_ms: "K8s服务就绪耗时",
+        k8s_service_chat_latency_ms: "K8s对话延迟",
+        e2e_success_rate: "端到端成功率",
+        e2e_qps: "端到端吞吐量",
+        e2e_p95_ms: "端到端P95延迟",
+        e2e_error_requests: "端到端错误请求数",
       };
 
       const state = {
@@ -358,6 +490,7 @@
         datasetTotals: {
           route: 0,
           rag: 0,
+          infra: 3,
         },
       };
 
@@ -401,9 +534,8 @@
 
       async function syncBootState() {
         try {
-          const resp = await fetch("/health");
-          if (!resp.ok) return;
-          const data = await resp.json();
+          const resp = await fetchJsonWithTimeout("/health", {}, 1500);
+          const data = resp || {};
           const bootId = String(data.boot_id || "").trim();
           if (!bootId) return;
           const cached = String(localStorage.getItem(SERVER_BOOT_STORAGE_KEY) || "").trim();
@@ -415,6 +547,99 @@
         } catch (_) {
           // ignore boot sync failure
         }
+      }
+
+      function setHealthLine(el, label, text, level) {
+        if (!el) return;
+        el.textContent = `${label}：${text}`;
+        el.classList.remove("ok", "warn", "fail");
+        if (level) {
+          el.classList.add(level);
+        }
+      }
+
+      function summarizeFailedChecks(checks) {
+        if (!checks || typeof checks !== "object") return "";
+        const labels = {
+          runtime_initialized: "运行时初始化",
+          model_path_exists: "模型路径",
+          chroma_dir_ready: "向量库目录",
+          log_dir_ready: "日志目录",
+          api_key_configured: "API 密钥",
+        };
+        const failed = Object.entries(checks)
+          .filter(([, value]) => value !== true)
+          .map(([key]) => labels[key] || key);
+        return failed.slice(0, 2).join("、");
+      }
+
+      async function queryHealthEndpoint(path) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 5000);
+        try {
+          const resp = await fetch(path, { signal: controller.signal });
+          let data = {};
+          try {
+            data = await resp.json();
+          } catch (_) {
+            data = {};
+          }
+          return { ok: resp.ok, status: resp.status, data };
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
+      async function refreshHealthCard() {
+        try {
+          const [liveRes, healthRes, readyRes] = await Promise.all([
+            queryHealthEndpoint("/live"),
+            queryHealthEndpoint("/health"),
+            queryHealthEndpoint("/ready"),
+          ]);
+
+          setHealthLine(
+            liveStatusEl,
+            "进程存活检查",
+            liveRes.ok ? "正常" : `异常（HTTP ${liveRes.status}）`,
+            liveRes.ok ? "ok" : "fail"
+          );
+
+          if (!healthRes.ok) {
+            setHealthLine(healthStatusEl, "健康信息总览", `异常（HTTP ${healthRes.status}）`, "fail");
+          } else {
+            const degraded = !healthRes.data.ready || String(healthRes.data.status || "") !== "ok";
+            const failedSummary = summarizeFailedChecks(healthRes.data.checks);
+            const text = degraded
+              ? failedSummary
+                ? `降级（${failedSummary}）`
+                : "降级"
+              : "正常";
+            setHealthLine(healthStatusEl, "健康信息总览", text, degraded ? "warn" : "ok");
+          }
+
+          setHealthLine(
+            readyStatusEl,
+            "就绪检查",
+            readyRes.ok ? "就绪" : `未就绪（HTTP ${readyRes.status}）`,
+            readyRes.ok ? "ok" : "warn"
+          );
+        } catch (_) {
+          setHealthLine(liveStatusEl, "进程存活检查", "检测失败", "fail");
+          setHealthLine(healthStatusEl, "健康信息总览", "检测失败", "fail");
+          setHealthLine(readyStatusEl, "就绪检查", "检测失败", "fail");
+        } finally {
+          if (healthUpdatedAtEl) {
+            healthUpdatedAtEl.textContent = `最近更新：${new Date().toLocaleTimeString("zh-CN", { hour12: false })}`;
+          }
+        }
+      }
+
+      function startHealthPolling() {
+        refreshHealthCard();
+        setInterval(() => {
+          refreshHealthCard();
+        }, HEALTH_REFRESH_INTERVAL_MS);
       }
 
       function formatButtonLabel(baseText, total, hintText = "") {
@@ -431,6 +656,7 @@
       function renderEvalButtonLabels() {
         runRouteBtnEl.textContent = formatButtonLabel(evalButtonBaseLabels.route, state.datasetTotals.route);
         runRagBtnEl.textContent = formatButtonLabel(evalButtonBaseLabels.rag, state.datasetTotals.rag, "可用");
+        runInfraBtnEl.textContent = formatButtonLabel(evalButtonBaseLabels.infra, state.datasetTotals.infra, "固定");
       }
 
       async function loadEvalDatasetTotals() {
@@ -439,17 +665,198 @@
           const routeTotalFromList = Array.isArray(data.route_eval_dataset) ? data.route_eval_dataset.length : 0;
           state.datasetTotals.route = Number(data.route_eval_dataset_total || routeTotalFromList || 0);
           state.datasetTotals.rag = Number(data.rag_eval_dataset_total || 0);
+          state.datasetTotals.infra = Number(data.infra_eval_dataset_total || 3);
         } catch (_) {
           state.datasetTotals.route = 0;
           state.datasetTotals.rag = 0;
+          state.datasetTotals.infra = 3;
         }
         renderEvalButtonLabels();
+      }
+
+      function formatTimeMs(ms) {
+        const value = Number(ms || 0);
+        if (!Number.isFinite(value) || value <= 0) return "--";
+        return new Date(value).toLocaleString("zh-CN", { hour12: false });
+      }
+
+      function evalTypeLabel(evalType) {
+        return evalTypeLabels[String(evalType || "").trim()] || String(evalType || "未知");
+      }
+
+      function metricLabel(key) {
+        const text = String(key || "").trim();
+        if (!text) return "未知指标";
+        if (metricLabelMap[text]) return metricLabelMap[text];
+        const qtypeMatch = text.match(/^qtype\.([^.]+)\.(.+)$/);
+        if (qtypeMatch) {
+          const qtypeMap = {
+            multiple_choice: "选择题",
+            binary: "是非题",
+            reasoning_reading: "推理题",
+          };
+          const suffixMap = {
+            accuracy: "准确率",
+            hit_rate: "命中率",
+            top1_match: "Top1匹配率",
+          };
+          return `${qtypeMap[qtypeMatch[1]] || qtypeMatch[1]}${suffixMap[qtypeMatch[2]] || qtypeMatch[2]}`;
+        }
+        const taskMatch = text.match(/^task\.([^.]+)\.(.+)$/);
+        if (taskMatch) {
+          const suffixMap = {
+            accuracy: "准确率",
+            hit_rate: "命中率",
+            top1_match: "Top1匹配率",
+          };
+          return `任务 ${taskMatch[1]} ${suffixMap[taskMatch[2]] || taskMatch[2]}`;
+        }
+        return text;
+      }
+
+      function formatMetricValue(key, value) {
+        if (typeof value === "boolean") return value ? "是" : "否";
+        const textKey = String(key || "");
+        const num = Number(value);
+        if (!Number.isFinite(num)) return String(value ?? "-");
+        if (
+          textKey.endsWith("_accuracy") ||
+          textKey.endsWith("_rate") ||
+          textKey.endsWith("_pass_rate") ||
+          textKey.includes(".accuracy") ||
+          textKey.includes(".hit_rate") ||
+          textKey.includes(".top1_match") ||
+          textKey === "docker_ready"
+        ) {
+          return `${(num * 100).toFixed(1)}%`;
+        }
+        if (textKey.endsWith("_qps")) {
+          return `${num.toFixed(3)} 次/秒`;
+        }
+        if (textKey.endsWith("_size_mb")) {
+          return `${num.toFixed(1)} MB`;
+        }
+        if (textKey.endsWith("_ms")) {
+          return `${num.toFixed(1)} ms`;
+        }
+        if (Number.isInteger(num)) {
+          return String(num);
+        }
+        return num.toFixed(4);
+      }
+
+      function summaryFromPayload(data) {
+        if (data && data.summary && typeof data.summary === "object") return data.summary;
+        if (data && data.result && data.result.summary && typeof data.result.summary === "object") return data.result.summary;
+        return null;
+      }
+
+      function renderLatestByType(data) {
+        if (!latestEvalByTypeTextEl) return;
+        if (!data || typeof data !== "object") {
+          latestEvalByTypeTextEl.textContent = "各类型最近一次评估：暂无后端持久化结果";
+          return;
+        }
+        const lines = [];
+        for (const evalType of ["route", "rag", "full", "infra"]) {
+          const row = data[evalType];
+          if (!row || row.exists !== true) {
+            lines.push(`${evalTypeLabel(evalType)}：暂无结果`);
+            lines.push("");
+            continue;
+          }
+          const summary = summaryFromPayload(row);
+          const statusText = summary?.overall_status_text || row.status || "-";
+          lines.push(`${evalTypeLabel(evalType)}：${statusText}（${formatTimeMs(row.saved_at_ms)}）`);
+          if (summary && Array.isArray(summary.overall_highlights) && summary.overall_highlights.length) {
+            for (const item of summary.overall_highlights) {
+              lines.push(`- ${item}`);
+            }
+          } else {
+            lines.push("- 暂无摘要");
+          }
+          const sections = Array.isArray(summary?.sections) ? summary.sections : [];
+          for (const section of sections) {
+            const label = String(section?.label || section?.key || "-");
+            lines.push(`  ${label}：${section.status_text || section.status || "-"}`);
+            const highlights = Array.isArray(section?.highlights) ? section.highlights : [];
+            for (const item of highlights) {
+              lines.push(`  - ${item}`);
+            }
+          }
+          lines.push("");
+        }
+        latestEvalByTypeTextEl.textContent = lines.join("\n").trim();
+      }
+
+      function renderLatestEval(data) {
+        if (!latestEvalTextEl) return;
+        if (!data || data.exists !== true) {
+          latestEvalTextEl.textContent = "最近一次评估：暂无后端持久化结果";
+          return;
+        }
+        const lines = [];
+        lines.push(`时间：${formatTimeMs(data.saved_at_ms)}`);
+        lines.push(`评估类型：${evalTypeLabel(data.eval_type)}`);
+        lines.push(`状态：${data.status || "-"}`);
+        if (data.error) lines.push(`错误：${data.error}`);
+        const summary = summaryFromPayload(data);
+        if (summary && summary.overall_status_text) {
+          lines.push(`总体结论：${summary.overall_status_text}`);
+        }
+        if (summary && Array.isArray(summary.overall_highlights) && summary.overall_highlights.length) {
+          lines.push("");
+          lines.push("总体摘要：");
+          for (const item of summary.overall_highlights) {
+            lines.push(`- ${item}`);
+          }
+        }
+        const sections = Array.isArray(summary?.sections) ? summary.sections : [];
+        for (const section of sections) {
+          const label = String(section?.label || section?.key || "-");
+          if (!section) continue;
+          lines.push("");
+          lines.push(`${label}：${section.status_text || section.status || "-"}`);
+          const highlights = Array.isArray(section.highlights) ? section.highlights : [];
+          if (!highlights.length) {
+            lines.push("- 无摘要");
+            continue;
+          }
+          for (const item of highlights) {
+            lines.push(`- ${item}`);
+          }
+        }
+        lines.push("");
+        lines.push("核心指标：");
+        const metrics = data.metrics && typeof data.metrics === "object" ? data.metrics : {};
+        const entries = Object.entries(metrics);
+        if (!entries.length) {
+          lines.push("无");
+        } else {
+          for (const [k, v] of entries) lines.push(`${metricLabel(k)}：${formatMetricValue(k, v)}`);
+        }
+        latestEvalTextEl.textContent = lines.join("\n");
+      }
+
+      async function loadLatestEval() {
+        try {
+          const [data, byType] = await Promise.all([
+            fetchJsonWithTimeout("/evaluate/latest", {}, 10000),
+            fetchJsonWithTimeout("/evaluate/latest/by-type", {}, 10000),
+          ]);
+          renderLatestEval(data);
+          renderLatestByType(byType);
+        } catch (_) {
+          renderLatestEval({ exists: false });
+          renderLatestByType(null);
+        }
       }
 
       function syncActionButtons() {
         const hasActiveJob = Boolean(state.activeJobId);
         runRouteBtnEl.disabled = hasActiveJob;
         runRagBtnEl.disabled = hasActiveJob;
+        runInfraBtnEl.disabled = hasActiveJob;
         cancelEvalBtnEl.disabled = !hasActiveJob;
       }
 
@@ -474,7 +881,7 @@
         for (const [k, v] of entries) {
           const node = document.createElement("div");
           node.className = "metric";
-          node.innerHTML = `<div class="k">${k}</div><div class="v">${v}</div>`;
+          node.innerHTML = `<div class="k">${metricLabel(k)}</div><div class="v">${formatMetricValue(k, v)}</div>`;
           metricsEl.appendChild(node);
         }
       }
@@ -500,11 +907,51 @@
         return merged;
       }
 
+      function formatResultText(evalType, result) {
+        const lines = [];
+        lines.push(`评估类型：${evalTypeLabel(evalType)}`);
+        if (result && result.elapsed_ms !== undefined) {
+          lines.push(`总耗时：${formatMetricValue("elapsed_ms", result.elapsed_ms)}`);
+        }
+        const summary = summaryFromPayload(result);
+        if (summary && summary.overall_status_text) {
+          lines.push(`总体结论：${summary.overall_status_text}`);
+        }
+        if (summary && Array.isArray(summary.overall_highlights) && summary.overall_highlights.length) {
+          lines.push("");
+          lines.push("摘要：");
+          for (const item of summary.overall_highlights) {
+            lines.push(`- ${item}`);
+          }
+        }
+        const metrics = result?.metrics && typeof result.metrics === "object" ? result.metrics : {};
+        const entries = Object.entries(metrics);
+        if (entries.length) {
+          lines.push("");
+          lines.push("指标：");
+          for (const [k, v] of entries) {
+            lines.push(`- ${metricLabel(k)}：${formatMetricValue(k, v)}`);
+          }
+        }
+        const detailRows = Array.isArray(result?.details) ? result.details : [];
+        const errorRows = detailRows.filter((row) => row && (row.error || row.intent_correct === false || row.question_type_correct === false || row.final_match === false));
+        if (errorRows.length) {
+          lines.push("");
+          lines.push(`异常样本数：${errorRows.length}`);
+          for (const row of errorRows.slice(0, 5)) {
+            const itemId = String(row.id || "-");
+            const reason = String(row.error || row.reason || row.pred_intent || row.pred_question_type || "未命名问题");
+            lines.push(`- ${itemId}：${reason}`);
+          }
+        }
+        return lines.join("\n");
+      }
+
       function updateProgress(progress, datasetTotal, statusText) {
         const safeTotal = Number(datasetTotal || progress?.total || 0);
         const processed = Number(progress?.processed || 0);
         const percent = Math.max(0, Math.min(100, Number(progress?.percent || 0)));
-        datasetCountTextEl.textContent = `数据集数量：${safeTotal}`;
+        datasetCountTextEl.textContent = "";
         progressTextEl.textContent = `进度：${processed}/${safeTotal} (${percent.toFixed(2)}%)`;
         progressBarEl.style.width = `${percent}%`;
         if (typeof statusText === "string" && statusText) {
@@ -520,7 +967,6 @@
           activeJobId: state.activeJobId || "",
           runningLabel: state.runningLabel || "",
           progress: {
-            datasetCountText: datasetCountTextEl.textContent || "",
             progressText: progressTextEl.textContent || "",
             progressWidth: progressBarEl.style.width || "0%",
             statusText: progressStatusEl.textContent || "",
@@ -554,7 +1000,7 @@
         state.runningLabel = String(payload.runningLabel || "").trim();
 
         const progress = payload.progress || {};
-        if (progress.datasetCountText) datasetCountTextEl.textContent = progress.datasetCountText;
+        datasetCountTextEl.textContent = "";
         if (progress.progressText) progressTextEl.textContent = progress.progressText;
         if (progress.progressWidth) progressBarEl.style.width = progress.progressWidth;
         if (progress.statusText) progressStatusEl.textContent = progress.statusText;
@@ -651,16 +1097,18 @@
             if (job.status === "completed") {
               const result = job.result || {};
               renderMetrics(buildDisplayedMetrics(result));
-              resultTextEl.textContent = JSON.stringify(result, null, 2);
+              resultTextEl.textContent = formatResultText(job.eval_type, result);
               updateProgress(job.progress, job.dataset_total, `${runningLabel}已完成`);
               clearActiveJob();
               saveEvalState();
+              await loadLatestEval();
               syncActionButtons();
               return;
             }
             if (job.status === "failed") {
               clearActiveJob();
               saveEvalState();
+              await loadLatestEval();
               syncActionButtons();
               throw new Error(job.error || "评估任务执行失败");
             }
@@ -669,6 +1117,7 @@
               progressStatusEl.textContent = `${runningLabel}已取消`;
               resultTextEl.textContent = `${runningLabel}已取消`;
               saveEvalState();
+              await loadLatestEval();
               syncActionButtons();
               return;
             }
@@ -764,6 +1213,16 @@
         }
       });
 
+      runInfraBtnEl.addEventListener("click", async () => {
+        try {
+          await runEval("/evaluate/infra/start", null, "基础设施评估");
+        } catch (err) {
+          progressStatusEl.textContent = `基础设施评估失败：${err}`;
+          resultTextEl.textContent = `基础设施评估失败：${err}`;
+          saveEvalState();
+        }
+      });
+
       cancelEvalBtnEl.addEventListener("click", async () => {
         if (!state.activeJobId) return;
         const label = state.runningLabel || "评估任务";
@@ -773,6 +1232,7 @@
           progressStatusEl.textContent = `${label}已取消`;
           resultTextEl.textContent = `${label}已取消`;
           saveEvalState();
+          await loadLatestEval();
           syncActionButtons();
         } catch (err) {
           progressStatusEl.textContent = `取消失败：${err}`;
@@ -782,8 +1242,10 @@
       });
 
       (async () => {
-        await syncBootState();
+        startHealthPolling();
+        syncBootState().catch(() => {});
         await loadEvalDatasetTotals();
+        await loadLatestEval();
         restoreEvalState();
         syncFixedQtypeOptions();
         syncActionButtons();

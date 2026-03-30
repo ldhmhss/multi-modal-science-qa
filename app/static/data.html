@@ -4,12 +4,6 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>数据与提问示例</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;700&display=swap"
-      rel="stylesheet"
-    />
     <style>
       :root {
         --bg-a: #f4fbff;
@@ -31,7 +25,7 @@
       }
 
       body {
-        font-family: "Outfit", "Segoe UI", sans-serif;
+        font-family: "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", "Segoe UI", sans-serif;
         color: var(--ink);
         background:
           radial-gradient(circle at 8% 8%, rgba(0, 170, 168, 0.18), transparent 24%),
@@ -213,13 +207,6 @@
           .replaceAll("'", "&#39;");
       }
 
-      function compactText(raw, maxLen = 260) {
-        const text = String(raw || "").replace(/\s+/g, " ").trim();
-        if (!text) return "";
-        if (text.length <= maxLen) return text;
-        return `${text.slice(0, maxLen)}...`;
-      }
-
       function renderTypeBlock(qtype, title, rows) {
         const card = document.createElement("div");
         card.className = "block";
@@ -232,8 +219,7 @@
           const item = document.createElement("div");
           item.className = "item";
           const contextText = String(row.context || "").trim();
-          const answerText = compactText(row.answer_text || row.answer || "", 180);
-          const routeText = String(row.expected_pipeline || "RAG_SOLVE").trim();
+          const answerText = String(row.answer_text || row.answer || "").trim();
           const shouldShowMeta = qtype === "multiple_choice" || qtype === "binary";
           const metadataRows = shouldShowMeta
             ? [
@@ -249,12 +235,12 @@
                 })
                 .join("")
             : "";
-          const routeHtml = `<div class="item-extra"><b>route</b>: ${escapeHtml(routeText)}</div>`;
-          const contextHtml = contextText ? `<div class="item-extra"><b>context</b>: ${escapeHtml(contextText)}</div>` : "";
-          const answerHtml = answerText ? `<div class="item-extra"><b>answer</b>: ${escapeHtml(answerText)}</div>` : "";
+          const contextHtml = qtype === "reasoning_reading"
+            ? `<div class="item-extra"><b>context</b>: ${escapeHtml(contextText || "-")}</div>`
+            : "";
+          const answerHtml = `<div class="item-extra"><b>answer</b>: ${escapeHtml(answerText || "-")}</div>`;
           item.innerHTML = `
             <div class="item-q">${escapeHtml(row.input || "")}</div>
-            ${routeHtml}
             ${metadataRows}
             ${contextHtml}
             ${answerHtml}
@@ -285,7 +271,10 @@
         });
 
         const examples = data.prompt_examples || [];
-        exampleTextEl.textContent = JSON.stringify(examples, null, 2);
+        const warning = String(data.warning || "").trim();
+        const source = String(data.cache_source || "memory").trim();
+        const prefix = warning ? `warning: ${warning}\ncache_source: ${source}\n\n` : `cache_source: ${source}\n\n`;
+        exampleTextEl.textContent = `${prefix}${JSON.stringify(examples, null, 2)}`;
       }
 
       loadData().catch((err) => {

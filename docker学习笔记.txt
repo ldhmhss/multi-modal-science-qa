@@ -1,0 +1,501 @@
+一、镜像是什么
+Docker 镜像属于只读的模板文件，封装了运行应用所需的代码、运行环境、依赖库、配置文件等完整内容，用于创建 Docker 容器，本身无法直接运行。
+二、容器是什么
+Docker 容器是基于镜像创建的可运行实例，拥有独立的文件系统、网络、进程空间，是轻量化的隔离运行环境，为应用提供执行载体。
+三、二者关系
+层级关系：镜像为静态模板，容器为动态运行实例；一个镜像可批量创建多个独立容器。
+读写差异：镜像只读，容器在镜像只读层之上添加可读写容器层，运行产生的数据仅存于容器层。
+生命周期：镜像长期存储，容器随启动而运行、随停止而终止；容器可通过提交操作生成新镜像。
+
+虚拟机是硬件级虚拟化：每一台虚拟机，都要单独装一整套 完整操作系统内核 + 系统库 + 驱动，哪怕只跑一个小应用，也要先占用大量资源撑起整个独立系统。
+Docker 是系统内核级虚拟化，属于进程隔离：所有容器共用宿主机同一个内核，不用重复装系统内核、驱动，只打包自己的应用和依赖即可。
+所以Docker：轻量化、镜像体积小、资源利用率高，单机可批量部署。
+
+四、docker file
+docker file：用于自动化构建 Docker 镜像的纯文本指令配置文件，定义了镜像从基础环境初始化、依赖安装、文件拷贝、配置修改到容器启动命令的完整构建流程
+docker file：应该设置稳定层在前，易变层在后，把最耗时的依赖安装层尽量缓存住。
+比如
+第一个 
+dockerfile
+FROM python:3.11-slim
+WORKDIR /app
+COPY . .
+RUN pip install -r requirements.txt
+CMD ["uvicorn", "main:app"]
+
+第二个 
+dockerfile
+FROM python:3.11-slim
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install -r requirements.txt
+COPY . .
+CMD ["uvicorn", "main:app"]
+
+第一个
+每次修改代码（哪怕只改一行），都会触发COPY . .失效，导致后续pip install层重新执行，全量安装依赖
+
+第二个
+仅当requirements.txt变更时，才会重新安装依赖；代码修改仅触发最后一个COPY . .层，无需重新安装依赖
+
+五、挂载（简历中可以写，只挂载了src/挂少量关键目录，既能实时生效，又避免性能和覆盖问题。）
+本项目中，如果我改了代码，如RAG检索的逻辑，这种情况下，我是否需要在启动前重构镜像，我的改动才能生效呢
+如果是这样的话，每次改动代码，都需要重构镜像，岂不是很麻烦
+如果不需要，那为什么不需要，镜像不是包含代码文件，编译环境这种东西来着
+
+改 RAG 逻辑、Python 代码、prompt 文案 → 不需要重新 build 镜像！
+改 requirements.txt、Dockerfile → 才需要重新 build 镜像！
+因为可以用 挂载（Volume 挂载） 让：容器里运行的代码 = 你本地电脑正在编辑的代码
+挂载：把本地电脑的某个目录 / 文件，映射到容器内部的某个目录 / 文件，让两个目录的内容完全一致、实时同步
+
+
+六、compose
+compose:一台机器上，一键启动 / 停止 / 管理一整套项目（前端 + 后端 + 数据库 + Redis）
+MySQL：负责「存稳、存全」。磁盘持久化、保证数据不丢、支持事务 / 复杂联表查询，存用户、订单、商品核心原始数据
+Redis：负责「超快、扛并发」，内存高速读写，缓存热点高频数据，减轻 MySQL 压力
+Docker 官方提供的单机多容器编排工具，统一定义应用所需微服务、容器镜像、端口映射、数据挂载、网络互联、服务依赖等核心资源
+
+k8s:管理成百上千台服务器，自动扩容、自动故障恢复、负载均衡、滚动更新。面向多节点集群部署、高可用容灾、大流量并发、企业级生产交付，需采用 Kubernetes 完成容器全链路云原生编排管控。
+
+
+我的项目compose是什么样的
+不使用docker，我的项目能不能上线呢
+项目的健康检查怎么做的
+docker为什么要关联数据库
+
+
+
+
+
+
+可以写进简历中的东西：之前RAG响应时间的计算方式不对，但是修复了之后也没有用，发现是app的相关代码没有挂载进去
+
+
+
+docker面试题
+下面我按“企业级 AI 服务搭建”给你一轮 Docker 面试题。你可以逐题回答，我再追问。
+
+1. `Docker` 和虚拟机在资源隔离、启动速度、镜像分发上的核心区别是什么？在 AI 推理场景里为什么更偏向 Docker？  
+2. 你会如何设计一个 `vLLM` 推理服务的 `Dockerfile`，减少镜像体积并提升构建速度？请说出至少 3 个具体做法。  
+3. `ENTRYPOINT` 和 `CMD` 有什么区别？在推理服务容器中你会怎么搭配使用？  
+4. 解释 `docker build` 的缓存机制。哪些写法会导致缓存频繁失效？  
+5. 在企业内网中，镜像仓库（Harbor/ECR 等）如何做版本管理与回滚？你会采用什么 tag 策略？  
+6. 你如何让容器使用 GPU？请说明 `NVIDIA Container Toolkit`、`--gpus` 参数和常见排错步骤。  
+7. AI 服务中模型文件很大，你会把模型打进镜像还是挂载卷？分别的利弊是什么？  
+8. `docker-compose` 在开发环境里有什么价值？如果要把同一套服务迁移到 K8s，你会注意哪些差异？  
+9. 解释 `healthcheck`、`liveness`、`readiness` 的区别。推理服务应该怎么设计健康检查接口？  
+10. 如果容器启动成功但接口一直超时，你的排查顺序是什么？（从容器内到网络层）  
+11. 你如何限制容器的 CPU/内存，避免某个模型服务“吃满机器”影响其他服务？  
+12. 企业级场景下你如何做容器日志管理？`stdout`、日志采集（ELK/Loki）和留存策略怎么设计？  
+13. 说说 Docker 网络模式（bridge/host/overlay）在 AI 服务中的适用场景。  
+14. 如果要把 Redis、向量库、推理服务放在一套 Compose/K8s 中，你如何做服务间依赖与启动顺序控制？  
+15. 安全方面：你会如何减少容器攻击面？请至少说出 5 条措施（镜像、权限、密钥、漏洞扫描等）。  
+16. CI/CD 里如何实现“代码提交 -> 自动构建镜像 -> 安全扫描 -> 灰度发布 -> 回滚”？  
+17. 多租户企业内平台中，如何避免一个团队的容器影响其他团队（资源、网络、权限隔离）？  
+18. 你遇到过“镜像能启动但线上性能很差”的情况吗？可能原因有哪些，如何验证？  
+19. 如果要做“零停机”更新推理服务，你会用什么策略（蓝绿/金丝雀/滚动）？各自取舍是什么？  
+20. 给你一台全新 GPU 服务器，要求 2 周内上线可用的私有化 AI 服务主机，你的 Docker 落地路线图是什么（按周拆解）？
+
+
+docker面试题参考答案（企业级AI服务）
+
+1. Docker 和虚拟机的核心区别？为什么 AI 推理更偏向 Docker？
+资源隔离：
+- 虚拟机是硬件级虚拟化，每个 VM 自带完整 OS，隔离强但开销大。
+- Docker 是操作系统级隔离，共享宿主机内核，隔离略弱但效率高。
+启动速度：
+- VM 通常分钟级启动。
+- 容器通常秒级甚至亚秒级启动，适合弹性扩缩容。
+分发方式：
+- VM 镜像大（GB~几十 GB），分发慢。
+- Docker 镜像分层，增量拉取快，适合持续交付。
+AI 推理偏向 Docker 的原因：
+- GPU 机器贵，容器轻量能提升单机利用率。
+- 模型服务版本切换频繁，镜像化发布更稳定可回滚。
+- 容器与 K8s 生态天然兼容，后续扩展到多机更顺滑。
+
+2. 如何设计 vLLM Dockerfile 减小体积并提速（至少 3 点）？
+- 用精简基础镜像：优先 `nvidia/cuda:*runtime*`，不要 `devel` 做运行时。
+- 多阶段构建：编译依赖在 builder，运行阶段只拷贝产物。
+- 分层优化：先 `COPY requirements*.txt` 再 `pip install`，最后 `COPY src`，保证缓存命中。
+- 用 `.dockerignore` 排除 `.git`、`data`、`logs`、`__pycache__`、模型大文件。
+- 固定依赖版本并启用 wheels，减少不可控重装。
+- 合并 RUN 指令并清理缓存（apt/pip cache），减少层和无用文件。
+
+3. ENTRYPOINT 和 CMD 区别？推理服务怎么搭配？
+
+ENTRYPOINT：固定执行哪个程序
+CMD：默认给这个程序什么参数
+主程序固定，参数可按环境灵活调整。
+
+- `ENTRYPOINT`：定义容器主程序，不容易被覆盖。
+- `CMD`：提供默认参数，容易被 `docker run ... <args>` 覆盖。
+推荐：
+- `ENTRYPOINT ["python","-m","vllm.entrypoints.openai.api_server"]`
+- `CMD ["--host","0.0.0.0","--port","8000","--model","/models/xxx"]`
+这样主程序固定，参数可按环境灵活调整。
+
+4. docker build 缓存机制？哪些写法会频繁失效？
+机制：
+- 每条 Dockerfile 指令会生成一层，若指令和输入未变就命中缓存。
+- 一层失效后，后续层通常都会重建。
+常见失效写法：
+- 过早 `COPY . .`，导致任何代码变动都触发依赖层重装。
+- 依赖与代码混拷（如 `COPY . .` 后再 `pip install`）。
+- 频繁变动的 `ARG` 放在前面。
+- 未固定版本导致下载内容变化（即使文件没变）。
+
+5. 企业镜像仓库版本管理与回滚，tag 策略？
+建议“双标签+不可变”：
+- 不可变标签：`app:1.4.2-20260328-gitsha`（真实发布版本）。
+- 语义标签：`app:1.4.2`、`app:1.4`（便于理解）。
+- 环境标签：`app:prod`、`app:staging`（仅作为指针）。
+回滚：
+- 生产部署永远引用不可变版本号或 digest。
+- 回滚只需把部署配置切回上一个 digest/tag。
+规范：
+- 禁止覆盖历史版本镜像。
+- 建立镜像保留策略 + 漏洞扫描门禁。
+
+6. 如何让容器使用 GPU？NVIDIA Toolkit、--gpus 与排错
+基础：
+- 宿主机安装 NVIDIA 驱动（先确保 `nvidia-smi` 正常）。
+- 安装 `NVIDIA Container Toolkit`，重启 Docker。
+运行：
+- `docker run --gpus all ...`
+- Compose 中使用 GPU 资源声明（或 `runtime: nvidia`，视版本）。
+排错顺序：
+1) 宿主机 `nvidia-smi` 是否正常；
+2) `docker info` 是否有 nvidia runtime；
+3) 容器内 `nvidia-smi` 是否可见；
+4) CUDA 与框架版本是否匹配；
+5) 权限、驱动版本、MIG/显卡占用冲突。
+
+7. 模型打进镜像还是挂载卷？利弊
+打进镜像：
+- 优点：交付一致性高，拉镜像即可跑。
+- 缺点：镜像极大、构建慢、更新模型要重发整镜像。
+挂载卷（推荐企业内私有化）：
+- 优点：模型可独立更新，镜像小，复用同一模型仓。
+- 缺点：需额外保障挂载路径、权限、版本治理。
+实践：
+- 代码与运行时进镜像，模型走对象存储/NAS/本地卷挂载。
+
+8. docker-compose 在开发价值？迁移 K8s 注意点
+Compose 价值：
+- 一条命令启动整套依赖（API、Redis、向量库、网关）。
+- 本地环境与团队协作一致。
+- 方便调试挂载、网络、环境变量。
+迁移 K8s 差异：
+- `depends_on` 不等于就绪，K8s 要用探针和重试。
+- Compose volume 到 K8s PVC/StorageClass 映射。
+- 配置与密钥改用 ConfigMap/Secret。
+- 发布策略改为 Deployment/滚动更新/HPA。
+
+9. healthcheck、liveness、readiness 区别与设计
+- `healthcheck`：Docker 层检查容器健康状态（容器视角）。
+- `liveness`：进程是否“活着”，失败会重启 Pod。
+- `readiness`：是否可接流量，失败会从负载均衡摘除。
+推理服务建议：
+- `/live`：仅检查主进程与事件循环。
+- `/ready`：检查模型加载状态、GPU可用、关键依赖（向量库/缓存）可达。
+- `/health`：综合状态，返回细粒度 checks 便于排障。
+
+10. 容器启动成功但接口超时，排查顺序
+1) 容器内进程是否真的监听端口；
+2) 本机容器内 `curl localhost:port`；
+3) 查看应用日志（慢在模型加载、远程 API、DB）；
+4) 检查端口映射和防火墙；
+5) 检查 DNS/服务发现；
+6) 上游网关超时配置；
+7) GPU 饱和、线程池阻塞、连接池耗尽；
+8) 压测复现并抓慢日志/trace。
+
+11. 如何限制 CPU/内存避免“吃满机器”
+- Docker：`--cpus`、`--memory`、`--memory-swap`、`--pids-limit`。
+- Compose：`deploy.resources.limits/reservations`（或等效参数）。
+- K8s：requests/limits + QoS。
+- 结合并发限制（如 vLLM 最大并发、队列长度）和超时熔断，避免雪崩。
+
+12. 企业级日志管理怎么做
+- 应用日志输出 `stdout/stderr`，容器不写本地业务日志为主。
+- 采集：Fluent Bit/Promtail -> ELK/Loki。
+- 结构化：JSON 日志，统一字段（trace_id、user_id、model、latency_ms）。
+- 策略：热存 7-15 天，冷存 30-180 天，按合规分级留存。
+- 告警：错误率、P95/P99、OOM、重启次数触发告警。
+
+13. Docker 网络模式在 AI 服务场景
+- bridge：默认、隔离好，单机多服务常用。
+- host：性能最好、少一层 NAT，低延迟场景可用，但端口冲突风险高。
+- overlay：多机容器网络（Swarm/K8s 场景），适合集群服务互通。
+经验：开发/单机首选 bridge，极致性能评估后再考虑 host。
+
+14. Redis、向量库、推理服务的依赖与启动顺序
+Compose：
+- `depends_on` + `healthcheck` 组合；
+- 应用侧必须自带重试、指数退避，不能只依赖启动顺序。
+K8s：
+- 用 `readinessProbe` 控流；
+- initContainer 只做前置准备，不做无限等待；
+- 用服务 DNS 解耦 IP，必要时加熔断/限流。
+
+15. 如何减少容器攻击面（至少 5 条）
+1) 使用最小基础镜像，减少软件包。
+2) 非 root 运行（`USER`）。
+3) 只读文件系统 + 最小挂载目录。
+4) 丢弃多余 Linux capabilities（`cap_drop`）。
+5) 秘钥不写镜像，用 Secret 注入。
+6) 镜像签名与漏洞扫描（Trivy/Grype）。
+7) 固定依赖版本，定期重建镜像打补丁。
+8) 网络策略最小放通，只开放必要端口。
+
+16. CI/CD：构建->扫描->灰度->回滚
+- 代码提交触发流水线。
+- 单测/静态检查通过后构建镜像。
+- 扫描镜像漏洞与许可证风险，不通过则阻断发布。
+- 推送仓库并生成不可变版本标签。
+- 先发 canary（5%-10%流量），观察指标。
+- 指标达标后全量；异常自动回滚到上一稳定版本。
+- 全程保留发布审计日志与变更记录。
+
+17. 多租户隔离如何做
+- 资源隔离：CPU/内存/GPU 配额与上限。
+- 权限隔离：命名空间 + RBAC + 最小权限。
+- 网络隔离：NetworkPolicy 限制跨租户访问。
+- 存储隔离：独立卷、独立密钥、加密存储。
+- 运行时隔离：不同租户使用不同 ServiceAccount 和镜像白名单策略。
+
+18. “能启动但性能差”的常见原因与验证
+可能原因：
+- 容器 CPU 限制过低；
+- GPU 未真正启用或频繁跨 NUMA；
+- 模型量化/并行参数不合理；
+- I/O 瓶颈（网络盘、日志阻塞）；
+- 线程池/连接池配置不匹配流量。
+验证方法：
+- 压测（QPS、P95、P99）+ 资源监控（CPU/GPU/显存/IO）。
+- 对比宿主机裸跑与容器跑差异。
+- 逐项调整参数并做 A/B 基准测试。
+
+19. 零停机更新策略选择
+- 滚动更新：实现简单，资源要求低，适合大多数服务。
+- 蓝绿发布：切换快、回滚快，但要双倍资源。
+- 金丝雀发布：风险最低，可逐步放量，但链路和监控要求高。
+推理服务建议：
+- 核心生产优先“金丝雀 + 自动回滚”；
+- 紧急回退时用蓝绿切换最快。
+
+20. 2 周内上线私有化 AI 服务主机的 Docker 路线图
+第 1 周：
+- Day1-2：装驱动、Docker、NVIDIA Toolkit，完成 GPU 容器可用性验证。
+- Day3-4：产出 vLLM/业务 API/Redis/向量库 Compose 基线，接入健康检查。
+- Day5：建立镜像仓库、版本规范、发布脚本与回滚脚本。
+- Day6-7：完成日志采集、基础监控、告警闭环。
+第 2 周：
+- Day8-9：压测与性能调优（并发、batch、显存参数）。
+- Day10：安全加固（非 root、漏洞扫描、密钥治理）。
+- Day11-12：灰度发布流程联调，故障演练（宕机/超时/回滚）。
+- Day13：完善 Runbook（部署、排障、应急）。
+- Day14：验收上线，沉淀标准模板（Dockerfile/Compose/CI 模板）。
+
+
+
+历史提问
+
+你判断很准确：你现在的 Docker 是“可用型”，还不是“企业生产型”。
+
+你当前项目 Docker 水平（基于你仓库现状）
+优点：有 Dockerfile、docker-compose、健康检查（/ready）、数据卷持久化（.chroma、logs）。
+定位：适合个人/小团队部署和演示，能证明你会容器化。
+短板：还是单机思路（单容器+本地卷），缺少多副本、高可用、可观测、安全治理和发布治理。
+和企业级 AI 服务/智能体应用的主要差距
+架构层：Chroma PersistentClient 本地目录模式，不适合多副本并发写入和弹性扩缩。
+可用性：没有副本策略、HPA、PDB、滚动升级/回滚策略。
+安全性：缺少 non-root、只读根文件系统、镜像扫描/SBOM、Secret 管理规范。
+观测性：主要是本地日志文件，缺少 Prometheus 指标、分布式追踪、统一日志管道。
+交付层：缺少 CI/CD + GitOps（Helm/Kustomize + 环境分层）。
+运维层：缺少资源请求/限制、限流、熔断、重试、灰度发布等 SRE 能力。
+
+怎么改成“能写进简历的 K8s 项目”
+第一步（最小可用，1-2 天）：补齐 k8s/ 清单
+namespace、configmap、secret、deployment、service、pvc、ingress，把现有 /live /ready 接成探针。
+第二步（关键架构改造，2-4 天）：服务拆分
+rag-api（无状态）和 vector-store（有状态）分离；索引构建改成 Job/CronJob，不放在在线服务启动链路。
+第三步（生产特性，3-5 天）：稳定性与弹性
+加 resources requests/limits、HPA、PDB、rollingUpdate、topology spread。
+第四步（企业加分项）：可观测与安全
+暴露 /metrics，接 Prometheus/Grafana；日志 stdout 化；Secret 从 .env 升级到 K8s Secret；容器 non-root。
+第五步（交付闭环）：Helm + CI
+做 Helm Chart（dev/staging/prod values）；CI 自动 build/push + deploy（或 GitOps Argo CD）。
+你可以在简历里这样升级表述（改造后）
+“基于 Kubernetes 部署 LangGraph RAG 服务，完成 Deployment/Service/Ingress/HPA/PDB 全链路落地，实现无状态 API 弹性扩缩与灰度发布。”
+“将向量检索与在线推理解耦：在线服务无状态化，索引构建迁移至 Job/CronJob，结合 PVC/对象存储保障索引持久化与可回滚。”
+“构建可观测体系：接入 Prometheus 指标与结构化日志，围绕路由命中率、检索耗时、拒答率建立 SLI/SLO 监控。”
+
+
+于 LangGraph 的 RAG 智能题库问答系统（science-qa-rag-platform）
+2026.02 - 2026.03
+
+核心架构与状态机调度：基于 LangGraph 设计主流程状态机，构建初始、路由判断、对话重写、检索、推理、Agent Fallback、拒答等 9 个状态节点，实现复杂对话流程的确定性流转与可追溯调度。
+多维路由与检索策略：采用“关键词匹配 + 语义理解 + 规则匹配”三级路由；结合年级/学科等动态元数据过滤，完成需求类型与题型判定，提升检索精度。
+RAG 索引与召回优化：设计父子块索引结构（题干/解析分库存储、共享父块），基于 chunk_type 区分检索路径，结合 HNSW 近似召回与父块精准过滤，兼顾召回效率与语义匹配质量。
+上下文重写与多轮关联：针对指代式追问实现“上下文调取-指代拆解-语义补全”三步重写，支持多轮语义匹配与历史关联，增强复杂追问可解性。
+容器化与服务拆分（Docker）：完成 rag-api（无状态）与 vector-store（有状态）拆分部署，支持本地持久化与远程 Chroma HTTP 双模式，采用多阶段构建、非 root 运行与健康检查，实现一致化交付。
+云原生改造（Kubernetes）：落地 Namespace/ConfigMap/Secret/Deployment/StatefulSet/Service/Ingress/PVC；接入 /live /ready 探针、HPA、PDB、rollingUpdate、topology spread，实现弹性扩缩与高可用发布。
+任务化索引构建：将索引构建从在线链路剥离为 Job，增加 CronJob 一致性巡检，避免在线服务启动耦合，提升稳定性与可维护性。
+可观测与交付闭环：新增 /metrics 指标并对接 ServiceMonitor（Prometheus/Grafana），日志 stdout 化；基于 Helm（dev/staging/prod）与 GitHub Actions 实现镜像构建、推送与自动部署流程。
+
+一句话先说清楚：  
+你原来是“**功能做得好、单机可跑**”的 RAG 项目；现在变成了“**能上线、能扩容、能运维**”的工程化 AI 服务。
+
+
+
+
+
+
+
+
+
+
+1. Docker：先把单机项目变成标准化服务
+
+你原来的逻辑是一个后端进程处理所有事；现在在容器层拆成两块：
+rag-api：处理路由、重写、检索策略、推理编排（无状态）。
+vector-store：只负责 Chroma 向量库（有状态）。
+无状态（stateless）：实例不保存关键业务数据，任何一个实例都能处理请求。你项目里是 rag-api。
+有状态（stateful）：实例必须持有/依赖持久数据，实例身份和存储绑定。你项目里是 vector-store（Chroma 索引）。
+
+为什么要拆：
+无状态和有状态分开，后面扩容 API 不会把向量库也一起复制，结构更清晰。
+出问题时更容易定位，是“业务服务问题”还是“向量库问题”。
+“扩容 API”，就是把 rag-api 从 1 个副本变成多个副本（横向扩容），提升并发能力
+“1 个副本变多个副本”就是，以前只有 1 个后端实例时，所有请求都进同一个进程。
+“从 1 个副本到多个副本”就是把这个后端实例复制成多份（比如 3 份），每份都跑同样的代码。业务逻辑不变，只是“并行处理能力”变强。
+并发高时不再全压一个进程，延迟更稳。
+
+Docker 里关键改动：
+多阶段构建：先构建依赖，再生成运行镜像，镜像更干净更小。
+非 root 运行：容器里不用管理员权限，安全性更好。
+健康检查：容器会定期探活 /ready，不健康就会被重启或标记异常。
+持久化挂载：.chroma 和 logs 挂卷，容器重建后数据不丢。
+CHROMA_CLIENT_MODE 的意义：
+local：本地直接读写磁盘向量库。
+http：通过网络访问独立 Chroma 服务（容器/K8s常用）。
+这就是“同一套代码，本地和集群都能跑”的关键。
+2. Kubernetes：把容器升级成“可运维集群服务”
+
+资源怎么分工：
+Deployment（给 rag-api）：适合无状态服务，可多副本。
+StatefulSet（给 vector-store）：适合有状态服务，配固定存储。
+Service：给 Pod 一个稳定访问入口。
+Ingress：把外部 HTTP 请求转进集群。
+PVC：持久化存储声明。
+ConfigMap：普通配置。
+Secret：敏感信息（如模型 key）。
+你的请求在 K8s 里的实际路径：
+用户请求 -> Ingress -> rag-api Service -> rag-api Pod
+rag-api 检索时通过 vector-store Service 访问 Chroma
+Chroma 数据落在 PVC 上，不随 Pod 重建丢失
+高可用细节（很面试加分）：
+startup/liveness/readiness 三类探针分工明确：
+startup：启动期是否准备完成
+liveness：进程是否还活着
+readiness：能不能接流量
+RollingUpdate：滚动发布，避免全量中断。
+topology spread：尽量把副本分散到不同节点，降低单点风险。
+3. 稳定性和运维自动化：从“人工盯”变成“系统管”
+
+HPA（自动扩缩容）：
+根据 CPU/内存使用率自动扩容或缩容 rag-api 副本。
+高峰自动加实例，低峰自动回收，成本和性能平衡。
+PDB（可用性保护）：
+节点维护或驱逐时，保证最少还有可用副本，不会被“一锅端”。
+ServiceMonitor（监控接入）：
+Prometheus 按固定间隔抓 /metrics，把服务指标纳入监控体系。
+Job/CronJob（索引任务化）：
+Job：一次性全量构建索引。
+CronJob：每天定时做索引一致性校验。
+你以前手动跑脚本，现在变成可追踪、可重试、可定时的任务。
+Helm + GitHub Actions（发布标准化）：
+Helm 用 values-dev/staging/prod 管理环境差异。
+CI/CD 自动做：构建镜像 -> 推送镜像 -> Helm 升级集群。
+发布流程可复现、可回滚，减少手工操作风险。
+4. 你面试时可以用的“通俗解释”
+“我把这套 LangGraph+RAG 从‘开发机可运行’升级到‘集群可运维’：用 Docker 做服务拆分和标准化交付，用 Kubernetes 做弹性、探针、发布和持久化，用 Job/CronJob 和监控把索引和运行状态纳入自动化。业务链路没变，但系统从 demo 级变成了工程可落地级。”
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+本项目里 Docker/K8s 到底改了什么（按“改了哪里/改了什么/为什么”）
+你原来那条业务链路没变，还是“聊天页 -> 后端 -> 路由 -> 检索 -> 推理 -> 回答”。
+变化是“运行方式”变成了可部署、可扩展、可恢复的工程化架构。
+
+服务拆分（把“应用”和“向量库”分开）
+改了哪里：docker-compose.yml:2, docker-compose.yml:24, DOCKER_DEPLOY.md:7
+改了什么：新增 vector-store（Chroma）和 rag-api 两个服务，rag-api 依赖 vector-store 健康后再启动。
+为什么：把“计算层（LangGraph/RAG）”和“存储层（向量索引）”解耦，后续才能独立扩容、独立故障恢复。
+
+Chroma 连接方式改造（支持容器内远程连接）
+改了哪里：src/config/settings.py:56, src/retrieval/chroma_connection.py:11, src/retrieval/chroma_connection.py:53, src/retrieval/chroma_connection.py:59
+改了什么：CHROMA_CLIENT_MODE=local|http，http 时走 HttpClient，本地时走 PersistentClient。
+为什么：本地开发可单机持久化，容器/K8s 场景可通过服务名访问独立向量库。
+
+健康检查与可观测接口补齐（给编排系统“看得见”）
+改了哪里：app/simple_server.py:1469, app/simple_server.py:1475, app/simple_server.py:1480, app/simple_server.py:1484, docker-compose.yml:16, Dockerfile:48
+改了什么：统一提供 /health /ready /live /metrics，Compose 和 Dockerfile 都接了健康检查。
+为什么：K8s/Compose 需要靠探针判断容器是否可用，指标接口用于监控。
+
+镜像工程化（可复现构建 + 安全运行）
+改了哪里：Dockerfile:1, Dockerfile:21, Dockerfile:29, Dockerfile:44, .dockerignore
+改了什么：多阶段构建（先打 wheel 再装运行镜像）、非 root 用户运行、瘦身构建上下文。
+为什么：减小镜像体积、降低供应链和容器权限风险、提高构建稳定性。
+
+持久化分层（数据不随容器销毁）
+改了哪里：docker-compose.yml:12, docker-compose.yml:50, k8s/pvc.yaml:4, k8s/pvc.yaml:16, k8s/pvc.yaml:28
+改了什么：向量索引、数据集、日志分别挂载独立卷。
+为什么：容器重建后索引和日志保留，避免每次重建索引。
+
+K8s 工作负载建模（无状态/有状态分开治理）
+改了哪里：k8s/rag-api.yaml:17, k8s/rag-api.yaml:24, k8s/vector-store.yaml:17, k8s/vector-store.yaml:25
+改了什么：rag-api 用 Deployment（默认 2 副本），vector-store 用 StatefulSet（1 副本+持久卷）。
+为什么：API 可横向扩容，向量库保持状态一致性与数据稳定。
+
+K8s 配置与密钥外置（配置和代码解耦）
+改了哪里：k8s/configmap.yaml:2, k8s/configmap.yaml:15, k8s/secret.example.yaml:2, k8s/secret.example.yaml:9
+改了什么：非敏感配置进 ConfigMap，MODEL_API_KEY 等敏感信息进 Secret。
+为什么：同一镜像可跨环境复用，避免密钥写死在镜像或代码。
+
+K8s 稳定性能力（扩缩容/高可用/监控）
+改了哪里：k8s/ops.yaml:13, k8s/ops.yaml:22, k8s/ops.yaml:2, k8s/ops.yaml:52, k8s/rag-api.yaml:28, k8s/rag-api.yaml:42
+改了什么：HPA（2~8 副本，CPU/内存阈值）、PDB、ServiceMonitor、滚动更新、拓扑分布。
+为什么：高峰自动扩容，节点维护时不全挂，监控系统可直接抓指标。
+
+索引构建任务化（从“手动脚本”升级为“集群任务”）
+改了哪里：k8s/indexer.yaml:2, k8s/indexer.yaml:61, k8s/indexer.yaml:66, k8s/indexer.yaml:24, k8s/indexer.yaml:89
+改了什么：新增一次性 Job（全量建索引）和定时 CronJob（每日 3 点一致性校验）。
+为什么：索引维护流程标准化，减少人工执行遗漏。
+
+多环境与发布流水线
+改了哪里：helm/rag-qa/values.yaml:27, helm/rag-qa/values-dev.yaml:2, helm/rag-qa/values-staging.yaml:2, helm/rag-qa/values-prod.yaml:2, .github/workflows/ci-cd.yaml:54, .github/workflows/ci-cd.yaml:95
+改了什么：Helm chart + dev/staging/prod values，GitHub Actions 自动 build/push 镜像并 Helm 升级部署。
+为什么：环境差异参数化，发布可追踪、可回滚、可自动化。

@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rag-api-config
+  namespace: rag-qa
+data:
+  APP_ENV: k8s-verify
+  LOG_FILE_ENABLED: "false"
+  METRICS_ENABLED: "false"
+  MODEL_INFERENCE_MODE: stub
+  MODEL_API_TIMEOUT_SECONDS: "15"
+  ROUTE_TIMEOUT_MS: "4000"
+  REWRITE_TIMEOUT_MS: "4000"

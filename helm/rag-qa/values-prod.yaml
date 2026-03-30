@@ -1,0 +1,32 @@
+ragApi:
+  replicaCount: 3
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: "3"
+      memory: 4Gi
+
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 60
+  targetMemoryUtilizationPercentage: 70
+
+pdb:
+  enabled: true
+  minAvailable: 2
+
+ingress:
+  hosts:
+    - host: rag-qa.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+
+config:
+  APP_ENV: prod
+  MODEL_INFERENCE_MODE: local_only
+

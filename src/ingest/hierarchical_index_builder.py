@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import time
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -14,7 +15,7 @@ from src.config import get_settings
 from src.ingest.chunker import chunk_tokens, tokenize
 from src.ingest.loaders_ragqa import load_ragqa_records
 from src.ingest.loaders_scienceqa import load_scienceqa_records
-from src.retrieval import HashEmbedding
+from src.retrieval import HashEmbedding, create_chroma_client, normalize_chroma_mode
 from src.schemas import NormalizedQARecord
 
 PARENT_COLLECTION = "qa_parent_blocks"
@@ -327,7 +328,11 @@ class HierarchicalChromaIndexer:
     def __init__(self, persist_dir: str | None = None, embedding_dimension: int = 384) -> None:
         settings = get_settings()
         self.persist_dir = persist_dir or str(settings.chroma_persist_dir)
-        self.client = chromadb.PersistentClient(path=self.persist_dir)
+        self.client_mode = normalize_chroma_mode(settings.chroma_client_mode)
+        self.client = create_chroma_client(
+            settings=settings,
+            persist_dir_override=self.persist_dir if self.client_mode == "local" else None,
+        )
         self.embedder = HashEmbedding(dimension=embedding_dimension)
         self.parent_collection = self.client.get_or_create_collection(PARENT_COLLECTION)
         self.rag_collection = self.client.get_or_create_collection(RAG_CHILD_COLLECTION)
@@ -781,7 +786,7 @@ class HierarchicalChromaIndexer:
         index_name: str,
         top_k: int = 5,
         parent_filter: dict[str, Any] | None = None,
-    ) -> list[dict[str, Any]]:
+    ) -> dict[str, Any]:
         if index_name == INDEX_RAG:
             collection = self.rag_collection
         elif index_name == INDEX_FINETUNE_STEM:
@@ -789,14 +794,16 @@ class HierarchicalChromaIndexer:
         elif index_name == INDEX_FINETUNE_EXPLAIN:
             collection = self.finetune_explain_collection
         else:
-            return []
+            return {"rows": [], "vector_query_elapsed_ms": 0.0}
 
         query_embedding = self.embedder.embed_one(query_text)
+        query_started = time.perf_counter()
         raw = collection.query(
             query_embeddings=[query_embedding],
             n_results=max(top_k * 5, top_k),
             include=["documents", "metadatas", "distances"],
         )
+        vector_query_elapsed_ms = round((time.perf_counter() - query_started) * 1000.0, 3)
         ids = raw.get("ids", [[]])[0]
         docs = raw.get("documents", [[]])[0]
         metas = raw.get("metadatas", [[]])[0]
@@ -806,24 +813,42 @@ class HierarchicalChromaIndexer:
         parent_cache: dict[str, dict[str, Any]] = {}
         parent_filter = parent_filter or {}
 
+        # Batch load parent blocks to avoid N tiny random reads (very slow on bind-mounted volumes).
+        unique_parent_ids: list[str] = []
+        seen_parent_ids: set[str] = set()
+        for meta in metas:
+            child_meta = dict(meta or {})
+            parent_id = str(child_meta.get("parent_id", "")).strip()
+            if not parent_id or parent_id in seen_parent_ids:
+                continue
+            seen_parent_ids.add(parent_id)
+            unique_parent_ids.append(parent_id)
+
+        parent_batch_size = 512
+        for offset in range(0, len(unique_parent_ids), parent_batch_size):
+            batch_ids = unique_parent_ids[offset : offset + parent_batch_size]
+            parent_raw = self.parent_collection.get(ids=batch_ids, include=["documents", "metadatas"])
+            parent_ids = parent_raw.get("ids", []) or []
+            parent_docs = parent_raw.get("documents", []) or []
+            parent_metas = parent_raw.get("metadatas", []) or []
+            for parent_id, parent_doc, parent_meta in zip(parent_ids, parent_docs, parent_metas):
+                pid = str(parent_id or "").strip()
+                if not pid:
+                    continue
+                parent_cache[pid] = {
+                    "parent_text": str(parent_doc or ""),
+                    "parent_metadata": dict(parent_meta or {}),
+                }
+
         for chunk_id, doc, meta, distance in zip(ids, docs, metas, distances):
             child_meta = dict(meta or {})
             parent_id = str(child_meta.get("parent_id", ""))
             if not parent_id:
                 continue
 
-            if parent_id not in parent_cache:
-                parent_raw = self.parent_collection.get(ids=[parent_id], include=["documents", "metadatas"])
-                extracted = self._extract_first(parent_raw)
-                if extracted is None:
-                    continue
-                _, parent_doc, parent_meta = extracted
-                parent_cache[parent_id] = {
-                    "parent_text": parent_doc,
-                    "parent_metadata": parent_meta,
-                }
-
-            parent_info = parent_cache[parent_id]
+            parent_info = parent_cache.get(parent_id)
+            if parent_info is None:
+                continue
             parent_meta = dict(parent_info["parent_metadata"])
             if not self._match_parent_filter(parent_meta, parent_filter):
                 continue
@@ -842,7 +867,10 @@ class HierarchicalChromaIndexer:
             )
 
         scored_hits.sort(key=lambda item: item["distance"])
-        return scored_hits[:top_k]
+        return {
+            "rows": scored_hits[:top_k],
+            "vector_query_elapsed_ms": vector_query_elapsed_ms,
+        }
 
 
 def _parse_args() -> argparse.Namespace:

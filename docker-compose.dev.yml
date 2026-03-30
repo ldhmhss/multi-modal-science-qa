@@ -1,0 +1,6 @@
+services:
+  rag-api:
+    volumes:
+      - ./app:/app/app
+      - ./src:/app/src
+      - ./data:/app/data

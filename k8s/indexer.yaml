@@ -1,0 +1,112 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: rag-index-build
+  namespace: rag-qa
+spec:
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app: rag-index-build
+    spec:
+      restartPolicy: OnFailure
+      securityContext:
+        fsGroup: 10001
+      containers:
+        - name: index-builder
+          image: ghcr.io/ldhmhss/science-qa-rag-platform:latest
+          imagePullPolicy: IfNotPresent
+          command:
+            - python
+            - -m
+            - src.ingest.hierarchical_index_builder
+            - --recreate
+            - --batch-size
+            - "1024"
+            - --verify-limit
+            - "2000"
+          envFrom:
+            - configMapRef:
+                name: rag-api-config
+            - secretRef:
+                name: rag-api-secret
+          volumeMounts:
+            - name: rag-data
+              mountPath: /app/data
+              readOnly: true
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 4Gi
+          securityContext:
+            runAsUser: 10001
+            runAsGroup: 10001
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop:
+                - ALL
+      volumes:
+        - name: rag-data
+          persistentVolumeClaim:
+            claimName: rag-data-pvc
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: rag-index-consistency
+  namespace: rag-qa
+spec:
+  schedule: "0 3 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        metadata:
+          labels:
+            app: rag-index-consistency
+        spec:
+          restartPolicy: OnFailure
+          securityContext:
+            fsGroup: 10001
+          containers:
+            - name: verify-index
+              image: ghcr.io/ldhmhss/science-qa-rag-platform:latest
+              imagePullPolicy: IfNotPresent
+              command:
+                - python
+                - -m
+                - src.ingest.hierarchical_index_builder
+                - --verify-only
+                - --verify-limit
+                - "2000"
+              envFrom:
+                - configMapRef:
+                    name: rag-api-config
+                - secretRef:
+                    name: rag-api-secret
+              resources:
+                requests:
+                  cpu: 200m
+                  memory: 256Mi
+                limits:
+                  cpu: "1"
+                  memory: 1Gi
+              securityContext:
+                runAsUser: 10001
+                runAsGroup: 10001
+                runAsNonRoot: true
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: false
+                capabilities:
+                  drop:
+                    - ALL

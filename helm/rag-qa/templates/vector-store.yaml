@@ -1,0 +1,77 @@
+{{- $vectorClaim := .Values.vectorStore.persistence.existingClaim | default (printf "%s-vector-store" (include "rag-qa.fullname" .)) -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "rag-qa.fullname" . }}-vector-store
+  labels:
+    {{- include "rag-qa.labels" . | nindent 4 }}
+    app.kubernetes.io/component: vector-store
+spec:
+  selector:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: vector-store
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "rag-qa.fullname" . }}-vector-store
+  labels:
+    {{- include "rag-qa.labels" . | nindent 4 }}
+    app.kubernetes.io/component: vector-store
+spec:
+  serviceName: {{ include "rag-qa.fullname" . }}-vector-store
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: vector-store
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: vector-store
+    spec:
+      securityContext:
+        fsGroup: 10001
+      containers:
+        - name: chroma
+          image: "{{ .Values.vectorStore.image.repository }}:{{ .Values.vectorStore.image.tag }}"
+          imagePullPolicy: {{ .Values.vectorStore.image.pullPolicy }}
+          ports:
+            - containerPort: 8000
+              name: http
+          env:
+            - name: IS_PERSISTENT
+              value: "TRUE"
+            - name: PERSIST_DIRECTORY
+              value: /chroma/chroma
+            - name: ALLOW_RESET
+              value: "TRUE"
+            - name: ANONYMIZED_TELEMETRY
+              value: "FALSE"
+          livenessProbe:
+            httpGet:
+              path: /api/v1/heartbeat
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /api/v1/heartbeat
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.vectorStore.resources | nindent 12 }}
+          volumeMounts:
+            - name: chroma-data
+              mountPath: /chroma/chroma
+      volumes:
+        - name: chroma-data
+          persistentVolumeClaim:
+            claimName: {{ $vectorClaim }}
+
